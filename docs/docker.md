@@ -123,8 +123,11 @@ des Images:
   Datenbank neuer als das Programm. Der Container bricht ab und sagt, was zu
   tun ist (siehe Rollback). Er migriert nicht und läuft auch nicht weiter.
 
-Die Versionsnummer im Namen der Sicherung ist die **alte**: `vor-v1.4.2-….db`
-ist der Stand, mit dem v1.4.2 lief.
+Die Versionsnummer im Namen der Sicherung ist die **neue** – die, die gerade
+übernimmt (`docker/start.py` nimmt die Version des laufenden Images).
+`vor-v1.4.3-….db` entstand also beim Start von v1.4.3 und enthält den Stand,
+mit dem **v1.4.2** lief. Wer auf v1.4.2 zurückgeht, braucht sie. Die
+Windows-Seite schreibt dasselbe aus: `vor-<neu>_von-<alt>_….db`.
 
 ---
 
@@ -140,7 +143,8 @@ Container anhalten:
 docker compose down
 ```
 
-Passende Sicherung heraussuchen:
+Passende Sicherung heraussuchen – gesucht ist die mit der Nummer der Fassung,
+die man **verlässt**, nicht der, auf die man zurückgeht:
 
 ```bash
 ls daten/backups/vor-*
@@ -149,7 +153,7 @@ ls daten/backups/vor-*
 Datenbank zurücklegen (die aktuelle vorher beiseitelegen):
 
 ```bash
-cp daten/finanzen.db daten/finanzen.db.alt && cp daten/backups/vor-v1.4.2-2026-11-13_18-02.db daten/finanzen.db
+cp daten/finanzen.db daten/finanzen.db.alt && cp daten/backups/vor-v1.4.3-2026-11-13_18-02.db daten/finanzen.db
 ```
 
 Alten Tag in der `.env` eintragen und starten:

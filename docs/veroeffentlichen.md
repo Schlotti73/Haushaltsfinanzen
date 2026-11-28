@@ -99,6 +99,13 @@ genauso zugeordnet, nur ohne die Adresse zu nennen. Danach stellt es die
 Identität dieses Rechners wieder her – alles andere würde sonst unter dem
 falschen Absender committen. Abweichend über `-Absender "Name <adresse>"`.
 
+Das Skript deckt nur seinen eigenen Commit ab. Ein Commit von Hand – über die
+GitHub-Oberfläche oder `gh api …/contents/…` – trägt die primäre Adresse des
+Kontos, und zwar offen im öffentlichen Repository. Entweder `-f
+author[email]=…` und `-f committer[email]=…` mitgeben, oder einmal in den
+Konto-Einstellungen *Emails* → *Keep my email addresses private* einschalten;
+dann setzt GitHub von sich aus die `noreply`-Adresse ein.
+
 ## Die Inhaltsprüfung
 
 Jede Veröffentlichung ist endgültig: was einmal auf GitHub lag, steckt in
