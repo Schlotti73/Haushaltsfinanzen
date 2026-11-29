@@ -109,8 +109,19 @@ export const wiederkehrendApi = {
   // soll am Vertrag weiter sichtbar sein.
   list: (nurAktiv = true) => api.get('/wiederkehrend', { params: { nur_aktiv: nurAktiv } }),
   create: (data) => api.post('/wiederkehrend', data),
+  // Antwort: { vorlage, mitziehen }. `mitziehen` ist die Vorschau, welche schon
+  // generierten, noch nicht gebuchten Buchungen an der Aenderung haengen - oder
+  // null, wenn keine betroffen ist. Nur hier sind die alten Vorlagenwerte noch
+  // bekannt, darum haengt die Vorschau am Speichern und nicht an einem GET.
   update: (id, data) => api.patch(`/wiederkehrend/${id}`, data),
   delete: (id) => api.delete(`/wiederkehrend/${id}`),
+  // Dieselbe Vorschau fuer einen anderen Stichtag. `alt` kommt aus der ersten
+  // Antwort zurueck: die Vorlage ist gespeichert, in der DB stehen die alten
+  // Werte also nicht mehr.
+  geplanteVorschau: (id, { stichtag, alt, aktivAus }) =>
+    api.post(`/wiederkehrend/${id}/geplante-vorschau`, { stichtag, alt, aktiv_aus: !!aktivAus }),
+  geplanteAnwenden: (id, auswahl) =>
+    api.post(`/wiederkehrend/${id}/geplante-anwenden`, auswahl),
 }
 
 // ── Statistik ────────────────────────────────────────────────────────────────

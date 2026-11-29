@@ -648,6 +648,91 @@ class WiederkehrendUpdate(BaseModel):
     vertrag_id: Optional[int] = None
 
 
+class MitziehenEintrag(BaseModel):
+    """Eine Zeile des Mitzieh-Dialogs: was mit dieser geplanten Buchung geschähe."""
+
+    art: str  # 'aendern' | 'loeschen' | 'neu'
+    buchung_id: Optional[int] = None
+    termin: Optional[str] = None
+    warnung: Optional[str] = None
+    # Felder, in denen diese Buchung vom alten Vorlagenwert abweicht - sie ist
+    # dann von Hand geaendert worden und kommt mit leerem Haken.
+    handarbeit: list[str] = []
+    vorgewaehlt: bool = True
+    datum_alt: Optional[str] = None
+    datum_neu: Optional[str] = None
+    betrag_alt: Optional[float] = None
+    betrag_neu: Optional[float] = None
+    kategorie_alt_id: Optional[int] = None
+    kategorie_neu_id: Optional[int] = None
+    konto_alt_id: Optional[int] = None
+    konto_neu_id: Optional[int] = None
+    empfaenger_alt: Optional[str] = None
+    empfaenger_neu: Optional[str] = None
+
+
+class MitziehenAlt(BaseModel):
+    """Der Stand der Vorlage *vor* dem Speichern.
+
+    Geht an den Dialog heraus und kommt zurueck, wenn dort der Stichtag
+    verschoben wird: ein zweiter Durchlauf braucht dieselben alten Werte, sonst
+    faellt die Handarbeits-Erkennung weg. Vertrauen kostet das nicht - welche
+    Werte geschrieben werden, entscheidet allein die Vorlage, und jeder Termin
+    wird gegen die frisch berechnete Reihe geprueft.
+    """
+
+    betrag: Optional[float] = None
+    rhythmus: Optional[str] = None
+    start_datum: Optional[str] = None
+    end_datum: Optional[str] = None
+    kategorie_id: Optional[int] = None
+    konto_id: Optional[int] = None
+    empfaenger: Optional[str] = None
+
+
+class MitziehenPlan(BaseModel):
+    stichtag: str
+    # Mitziehbare Namen aus services/vorlagen_abgleich.FELDER.
+    felder: list[str] = []
+    aktiv_aus: bool = False
+    alt: MitziehenAlt = MitziehenAlt()
+    eintraege: list[MitziehenEintrag] = []
+
+
+class MitziehenVorschau(BaseModel):
+    stichtag: str
+    alt: MitziehenAlt
+    aktiv_aus: bool = False
+
+
+class WiederkehrendPatchOut(BaseModel):
+    """Antwort auf PATCH /wiederkehrend/{id}.
+
+    Die Vorschau haengt bewusst an der Antwort des Speicherns und nicht an einem
+    eigenen GET: nur hier sind die *alten* Vorlagenwerte noch bekannt, und ohne
+    sie liesse sich nicht erkennen, welche geplante Buchung von Hand abweicht.
+    """
+
+    vorlage: WiederkehrendOut
+    mitziehen: Optional[MitziehenPlan] = None
+
+
+class MitziehenAuswahlEintrag(BaseModel):
+    buchung_id: int
+    # Der Termin, den diese Buchung bekommen soll. Wird gegen die frisch
+    # berechnete Terminreihe geprueft - der Client kann einschraenken, aber
+    # kein Datum erfinden.
+    termin: Optional[str] = None
+
+
+class MitziehenAuswahl(BaseModel):
+    stichtag: str
+    felder: list[str] = []
+    aendern: list[MitziehenAuswahlEintrag] = []
+    loeschen: list[int] = []
+    neu: list[str] = []
+
+
 # ── Verträge und laufende Verpflichtungen ───────────────────────────────────
 class VertragBase(BaseModel):
     name: str

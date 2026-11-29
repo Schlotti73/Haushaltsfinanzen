@@ -334,13 +334,34 @@ function Erinnerungen({ eintraege }) {
 
   return (
     <div className="card border-amber-200 bg-amber-50 space-y-2">
-      <button
-        className="flex items-center gap-2 text-sm font-medium text-amber-800 w-full text-left"
-        onClick={() => setEingeklappt((e) => !e)}
-      >
-        <span className="text-gray-500">{eingeklappt ? '▸' : '▾'}</span>
-        {eintraege.length === 1 ? 'Eine Sache wartet' : `${eintraege.length} Sachen warten`}
-      </button>
+      {/* Pfeil und Text schalten dasselbe, liegen aber nebeneinander statt
+          ineinander: ein Button im Button waere ungueltiges HTML. Der Pfeil
+          traegt dabei die Knopf-Optik - als blosses Zeichen in einer Textzeile
+          sah man der Ueberschrift nicht an, dass sie sich zuklappen laesst.
+          Gleiches Muster wie die Jahre im Kontoauszug-Archiv, aber ohne dessen
+          btn-secondary: dessen weisse Fuellung saesse als heller Fleck auf der
+          amberfarbenen Karte. Nur Rand und Schrift, der Hintergrund bleibt der
+          der Karte. Die amber-Klassen und nicht feste Farben, weil index.css
+          genau diese im Dunkelmodus auf die Hausvariablen abbildet. */}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          className="btn btn-icon-sm border border-amber-200 text-amber-800 hover:bg-amber-100 focus:ring-amber-400"
+          aria-expanded={!eingeklappt}
+          aria-label={eingeklappt ? 'Erinnerungen aufklappen' : 'Erinnerungen zuklappen'}
+          title={eingeklappt ? 'Aufklappen' : 'Zuklappen'}
+          onClick={() => setEingeklappt((e) => !e)}
+        >
+          {eingeklappt ? '▸' : '▾'}
+        </button>
+        <button
+          type="button"
+          className="text-sm font-medium text-amber-800 text-left"
+          onClick={() => setEingeklappt((e) => !e)}
+        >
+          {eintraege.length === 1 ? 'Eine Sache wartet' : `${eintraege.length} Sachen warten`}
+        </button>
+      </div>
 
       {!eingeklappt && (
         <ul className="space-y-1 text-sm">

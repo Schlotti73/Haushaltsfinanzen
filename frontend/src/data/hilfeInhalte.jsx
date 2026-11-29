@@ -412,6 +412,36 @@ function WiederkehrendLiquiditaet() {
         ohne doppelt gezählt zu werden.
       </p>
       <p>
+        <span className="font-medium">Ändert sich die Vorlage, ziehen die geplanten Buchungen
+        nicht von selbst mit.</span> Sie stehen schon in der Datenbank. Nach dem Speichern fragt
+        darum ein Dialog, ob die noch nicht gebuchten Buchungen dieser Vorlage angepasst werden
+        sollen – er erscheint nur, wenn überhaupt welche betroffen sind.
+      </p>
+      <HilfeFlow>
+        <HilfeKasten titel="Vorlage ändern" wert="Miete −500 → −540 €" />
+        <HilfeSchritt label="Dialog" titel="gilt ab" wert="Stichtag wählen" ton="blau" />
+        <HilfeSchritt titel="Mitziehen" wert="nur Angehaktes" ton="gruen" />
+      </HilfeFlow>
+      <p>
+        Der <span className="font-medium">Stichtag</span> steht auf heute und lässt sich frei
+        setzen: eine Mieterhöhung ab März soll den Februar nicht rückwirkend ändern. Mitgezogen
+        werden Betrag, Kategorie, Konto und Empfänger. Ändern sich Rhythmus, Start- oder Enddatum,
+        werden die Termine neu gerechnet und der Reihe nach zugeordnet – was dann keinen Termin mehr
+        hat, steht als <span className="font-medium">wird gelöscht</span> in der Liste, ein
+        zusätzlicher Termin als <span className="font-medium">wird neu angelegt</span>. Weiter in die
+        Zukunft generiert der Dialog nicht; das bleibt Sache der Liquiditätsseite.
+      </p>
+      <p>
+        Eine Buchung, die du vorher <span className="font-medium">einzeln angepasst</span> hast,
+        erkennt der Dialog daran, dass ihr Betrag oder Datum vom Stand der Vorlage abweicht. Sie
+        steht mit Hinweis und <span className="font-medium">leerem Haken</span> da und wird nur
+        überschrieben, wenn du sie ausdrücklich anhakst. Dasselbe gilt für eine Löschung, an der noch
+        ein Beleg, eine Notiz oder eine Verknüpfung hängt. Schaltest du eine Vorlage auf{' '}
+        <span className="font-medium">inaktiv</span> – gekündigter Vertrag –, bietet derselbe Dialog
+        an, die geplanten Buchungen ab dem Stichtag zu löschen; sonst belasten sie die Vorschau
+        weiter, obwohl nichts mehr kommt.
+      </p>
+      <p>
         „Alle Girokonten zusammen" berücksichtigt nur Konten vom <span className="font-medium">Typ
         Giro</span> – Sparkonten und Darlehen fließen dort nicht ein.
       </p>
@@ -545,6 +575,12 @@ function Dashboard() {
         Jede Erinnerung nennt nur eine Anzahl und verweist auf die Seite, auf der sich die Sache
         erledigen lässt – die Einzelheiten stehen dort, damit die Karte nicht mit jedem vergessenen
         Posten wächst.
+      </p>
+      <p>
+        Der <span className="font-medium">Pfeil-Knopf</span> links der Überschrift klappt die Karte
+        zu; die Überschrift selbst schaltet dasselbe. Das gilt nur für den Augenblick – beim
+        nächsten Aufruf des Dashboards steht sie wieder offen, denn eine zugeklappte Erinnerung, die
+        zugeklappt bleibt, wäre ein stilles Abschalten.
       </p>
     </>
   )
@@ -852,7 +888,12 @@ function Einstellungen() {
         </li>
         <li>
           <span className="font-medium">Update</span> – ob eine neue Version vorliegt und woher die
-          Pakete kommen.
+          Pakete kommen (unten ausführlich).
+        </li>
+        <li>
+          <span className="font-medium">Über diese Anwendung</span> – Name, laufende Version, Lizenz
+          und ein Verweis auf den Quelltext. Zuletzt auf der Seite, weil es dort nichts zu bedienen
+          gibt.
         </li>
       </ul>
       <HilfeFlow>
@@ -875,6 +916,53 @@ function Einstellungen() {
         Manche Einstellungen gehören zur Installation (Backup-Zielordner, Update-Herkunft), andere
         zur jeweiligen Datenbank (Erinnerungen, Toleranzen, Muster, Regeln) – ein Wechsel des
         Datenbestands bringt deshalb dessen eigene Muster und Regeln mit.
+      </p>
+      <p>
+        <span className="font-medium">Programm-Update.</span> Die Karte nennt die laufende Version
+        und, sobald eine neuere veröffentlicht ist, deren Nummer, Datum und einen Verweis auf die
+        Änderungen. Wie es dann weitergeht, hängt von der Betriebsart ab:
+      </p>
+      <HilfeFlow>
+        <HilfeVerzweigung
+          label="Neue Version"
+          optionen={[
+            {
+              label: 'Windows-Dienst',
+              schritte: [
+                { titel: 'Hier', wert: 'Paket herunterladen' },
+                { titel: 'Dann', wert: 'Starter doppelklicken', ton: 'blau' },
+              ],
+            },
+            {
+              label: 'Container',
+              schritte: [
+                { titel: 'Hier', wert: 'Befehl kopieren' },
+                { titel: 'Dann', wert: 'docker compose pull', ton: 'blau' },
+              ],
+            },
+          ]}
+        />
+      </HilfeFlow>
+      <p>
+        Unter Windows lädt die Anwendung das Paket selbst herunter und prüft die Prüfsumme; beim
+        Installieren wird der Dienst kurz gestoppt. Im Container gibt es nichts herunterzuladen –
+        dort steht der Befehl zum Kopieren, auszuführen im Ordner mit der compose.yaml.
+      </p>
+      <p>
+        <span className="font-medium">Ändert sich dabei das Datenbank-Schema, wird vorher
+        gesichert.</span> Die Kopie liegt in <span className="font-medium">daten/backups</span> und
+        trägt die Nummer der Version, die gerade übernimmt: <span className="font-medium">
+        vor-v1.4.3-….db</span> ist der Stand, mit dem v1.4.2 lief. Sie ist der Rückweg, denn die
+        Migration lässt sich nicht rückwärts laufen – ein Rollback legt immer{' '}
+        <span className="font-medium">Programm und Datenbank zusammen</span> zurück. Bleibt das
+        Schema gleich, wird nichts gesichert, und das Zurückgehen kostet nichts.
+      </p>
+      <p>
+        Unter <span className="font-medium">Herkunft der Pakete</span> steht, welches Repository
+        gefragt wird. Das Token darf leer bleiben – die Pakete liegen öffentlich, die Prüfung
+        kommt ohne Zugangsdaten aus und kann nicht ablaufen. Der Schalter darunter entscheidet, ob
+        beim Start nachgesehen wird; die Antwort gilt dann 15 Minuten,{' '}
+        <span className="font-medium">Jetzt prüfen</span> fragt sofort neu.
       </p>
     </>
   )

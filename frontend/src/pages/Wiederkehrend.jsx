@@ -4,6 +4,7 @@ import { useHilfe } from '../HilfeContext'
 import { useConfirm } from '../components/useConfirm'
 import KategorieSelect from '../components/KategorieSelect'
 import CurrencyInput from '../components/CurrencyInput'
+import Modal from '../components/Modal'
 import { PencilIcon } from '../components/icons'
 
 function fmt(n) {
@@ -95,6 +96,214 @@ function WbForm({ initial, konten, kategorien, onSave, onCancel }) {
   )
 }
 
+// Beschriftung der mitziehbaren Felder. "termin" umfasst Datum und
+// wiederkehrend_termin - im Dialog interessiert nur, dass das Datum wandert.
+const FELD_LABEL = {
+  betrag: 'Betrag',
+  termin: 'Datum',
+  kategorie_id: 'Kategorie',
+  konto_id: 'Konto',
+  empfaenger: 'Empfänger',
+}
+
+// Eine Zeile ist entweder eine vorhandene Buchung oder ein neuer Termin - die
+// Buchungs-Id allein genuegt als Schluessel darum nicht.
+const schluessel = (e) => `${e.art}:${e.buchung_id ?? e.termin}`
+
+const vorwahlVon = (plan) =>
+  new Set(plan.eintraege.filter(e => e.vorgewaehlt).map(schluessel))
+
+function MitziehenZeile({ e, gewaehlt, onToggle, katName, kontoName }) {
+  // Nur zeigen, was sich wirklich bewegt: eine Zeile mit fuenf unveraenderten
+  // Werten verdeckt die eine Zahl, auf die es ankommt.
+  const aenderungen = []
+  if (e.art !== 'loeschen') {
+    if (e.betrag_alt !== e.betrag_neu) aenderungen.push(['Betrag', e.betrag_alt === null ? null : fmt(e.betrag_alt), fmt(e.betrag_neu)])
+    if (e.datum_alt !== e.datum_neu) aenderungen.push(['Datum', e.datum_alt, e.datum_neu])
+    if (e.kategorie_alt_id !== e.kategorie_neu_id) aenderungen.push(['Kategorie', e.kategorie_alt_id === null ? null : katName(e.kategorie_alt_id), katName(e.kategorie_neu_id)])
+    if (e.konto_alt_id !== e.konto_neu_id) aenderungen.push(['Konto', e.konto_alt_id === null ? null : kontoName(e.konto_alt_id), kontoName(e.konto_neu_id)])
+    if ((e.empfaenger_alt ?? '') !== (e.empfaenger_neu ?? '')) aenderungen.push(['Empfänger', e.empfaenger_alt, e.empfaenger_neu])
+  }
+
+  const marke = e.art === 'loeschen'
+    ? <span className="text-xs px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-medium">wird gelöscht</span>
+    : e.art === 'neu'
+      ? <span className="text-xs px-1.5 py-0.5 rounded bg-green-100 text-green-700 font-medium">wird neu angelegt</span>
+      : null
+
+  return (
+    <label className="flex items-start gap-3 py-2 cursor-pointer">
+      <input type="checkbox" className="haken mt-0.5" checked={gewaehlt} onChange={onToggle} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2 flex-wrap">
+          <span className="font-mono text-sm tabular-nums">{e.termin}</span>
+          {marke}
+          {e.handarbeit.length > 0 && (
+            <span className="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-medium">
+              von Hand geändert: {e.handarbeit.join(', ')}
+            </span>
+          )}
+        </div>
+        {e.art === 'loeschen' ? (
+          <div className="text-xs text-gray-500 mt-0.5">
+            {fmt(e.betrag_alt)} am {e.datum_alt}
+            {e.warnung && <span className="text-red-600"> – {e.warnung}</span>}
+          </div>
+        ) : aenderungen.length === 0 ? (
+          <div className="text-xs text-gray-400 mt-0.5">unverändert</div>
+        ) : (
+          <div className="text-xs text-gray-600 mt-0.5 space-y-0.5">
+            {aenderungen.map(([was, alt, neu]) => (
+              <div key={was}>
+                <span className="text-gray-400">{was}: </span>
+                {alt !== null && alt !== undefined && <><span className="line-through text-gray-400">{alt}</span>{' → '}</>}
+                <span className="font-medium">{neu ?? '–'}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </label>
+  )
+}
+
+function MitziehenDialog({ vorlageId, plan: ersterPlan, katName, kontoName, onClose, onFertig }) {
+  const [plan, setPlan] = useState(ersterPlan)
+  const [stichtag, setStichtag] = useState(ersterPlan.stichtag)
+  const [gewaehlt, setGewaehlt] = useState(() => vorwahlVon(ersterPlan))
+  const [laden, setLaden] = useState(false)
+  const [fehler, setFehler] = useState(null)
+
+  // Der Stichtag laesst den ganzen Plan neu rechnen, statt die Liste zu
+  // filtern: bei geaenderten Terminen haengt die Paarung selbst am Stichtag,
+  // ein frueherer Stichtag bringt ausserdem Zeilen hinzu, die gar nicht
+  // vorliegen. Die alten Vorlagenwerte gehen dafuer wieder mit hinaus.
+  const neuRechnen = async (tag) => {
+    setStichtag(tag)
+    if (!tag) return
+    setLaden(true)
+    setFehler(null)
+    try {
+      const r = await wiederkehrendApi.geplanteVorschau(vorlageId, {
+        stichtag: tag, alt: plan.alt, aktivAus: plan.aktiv_aus,
+      })
+      const neu = r.data.mitziehen ?? { ...plan, stichtag: tag, eintraege: [] }
+      setPlan(neu)
+      setGewaehlt(vorwahlVon(neu))
+    } catch {
+      setFehler('Die Vorschau liess sich nicht neu berechnen.')
+    } finally {
+      setLaden(false)
+    }
+  }
+
+  const umschalten = (e) => setGewaehlt(prev => {
+    const n = new Set(prev)
+    const k = schluessel(e)
+    if (n.has(k)) n.delete(k); else n.add(k)
+    return n
+  })
+
+  const aktive = plan.eintraege.filter(e => gewaehlt.has(schluessel(e)))
+  const zahl = (art) => aktive.filter(e => e.art === art).length
+
+  const anwenden = async () => {
+    setLaden(true)
+    setFehler(null)
+    try {
+      const r = await wiederkehrendApi.geplanteAnwenden(vorlageId, {
+        stichtag: plan.stichtag,
+        felder: plan.felder,
+        aendern: aktive.filter(e => e.art === 'aendern').map(e => ({ buchung_id: e.buchung_id, termin: e.termin })),
+        loeschen: aktive.filter(e => e.art === 'loeschen').map(e => e.buchung_id),
+        neu: aktive.filter(e => e.art === 'neu').map(e => e.termin),
+      })
+      onFertig(r.data)
+    } catch {
+      setFehler('Das Mitziehen ist fehlgeschlagen. Es wurde nichts geschrieben.')
+      setLaden(false)
+    }
+  }
+
+  const titel = plan.aktiv_aus ? 'Vorlage inaktiv – geplante Buchungen löschen?' : 'Geplante Buchungen mitziehen?'
+
+  return (
+    <Modal
+      onClose={onClose}
+      title={titel}
+      maxWidth="max-w-2xl"
+      footer={
+        <>
+          {fehler && <div className="text-sm text-red-600">{fehler}</div>}
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="text-xs text-gray-500">
+              {zahl('aendern') > 0 && <span>{zahl('aendern')} werden geändert</span>}
+              {zahl('loeschen') > 0 && <span>{zahl('aendern') > 0 ? ', ' : ''}{zahl('loeschen')} gelöscht</span>}
+              {zahl('neu') > 0 && <span>{aktive.length > zahl('neu') ? ', ' : ''}{zahl('neu')} neu angelegt</span>}
+              {aktive.length === 0 && <span>nichts angehakt</span>}
+            </div>
+            <div className="flex gap-2">
+              <button type="button" className="btn btn-secondary btn-sm" onClick={onClose} disabled={laden}>
+                Unverändert lassen
+              </button>
+              <button type="button" className="btn btn-primary btn-sm" onClick={anwenden} disabled={laden || aktive.length === 0}>
+                {laden ? 'Arbeitet…' : plan.aktiv_aus ? 'Löschen' : 'Mitziehen'}
+              </button>
+            </div>
+          </div>
+        </>
+      }
+    >
+      <p className="text-sm text-gray-600">
+        Die Vorlage ist gespeichert.{' '}
+        {plan.aktiv_aus ? (
+          <>An ihr hängen noch geplante Buchungen. Sie bleiben sonst in Liquidität und Prognose stehen,
+          obwohl von hier nichts mehr kommt.</>
+        ) : (
+          <>Diese schon generierten Buchungen sind noch nicht gebucht und stehen weiter auf den alten
+          Werten. Mitgezogen wird{' '}
+          <span className="font-medium">{plan.felder.map(f => FELD_LABEL[f] ?? f).join(', ')}</span>.</>
+        )}
+      </p>
+      <div className="flex items-end gap-2">
+        <div>
+          <label className="label">gilt ab</label>
+          <input
+            className="input"
+            type="date"
+            value={stichtag}
+            onChange={e => neuRechnen(e.target.value)}
+            disabled={laden}
+          />
+        </div>
+        <p className="text-xs text-gray-400 pb-2">
+          Frühere Buchungen bleiben unberührt – eine Erhöhung gilt ab einem Datum, nicht rückwirkend.
+        </p>
+      </div>
+      {plan.eintraege.length === 0 ? (
+        <div className="text-sm text-gray-400 py-4">Ab diesem Datum ist keine geplante Buchung betroffen.</div>
+      ) : (
+        <div className="divide-y divide-gray-100 border-y border-gray-100">
+          {plan.eintraege.map(e => (
+            <MitziehenZeile
+              key={schluessel(e)}
+              e={e}
+              gewaehlt={gewaehlt.has(schluessel(e))}
+              onToggle={() => umschalten(e)}
+              katName={katName}
+              kontoName={kontoName}
+            />
+          ))}
+        </div>
+      )}
+      <p className="text-xs text-gray-400">
+        Weiter in die Zukunft generiert wird hier nicht – das bleibt die Vorschau auf der
+        Liquiditätsseite.
+      </p>
+    </Modal>
+  )
+}
+
 export default function Wiederkehrend() {
   const { openHilfe } = useHilfe()
   const { confirm, dialog } = useConfirm()
@@ -105,6 +314,10 @@ export default function Wiederkehrend() {
   const [editId, setEditId] = useState(null)
   const [filterText, setFilterText] = useState('')
   const [filterKonto, setFilterKonto] = useState('')
+  // Vorschau aus der PATCH-Antwort: welche geplanten Buchungen an der gerade
+  // gespeicherten Aenderung haengen. null = keine, dann erscheint kein Dialog.
+  const [mitziehen, setMitziehen] = useState(null)
+  const [meldung, setMeldung] = useState(null)
 
   const load = () => wiederkehrendApi.list().then(r => setListe(r.data))
 
@@ -133,9 +346,14 @@ export default function Wiederkehrend() {
   }
 
   const handleUpdate = async (id, data) => {
-    await wiederkehrendApi.update(id, data)
+    const r = await wiederkehrendApi.update(id, data)
     await load()
     setEditId(null)
+    setMeldung(null)
+    // Nur fragen, wenn wirklich etwas betroffen ist - ein Dialog, der bei jeder
+    // Speicherung aufgeht, wird nach dem dritten Mal weggeklickt, ohne gelesen
+    // zu werden.
+    if (r.data?.mitziehen) setMitziehen({ vorlageId: id, plan: r.data.mitziehen })
   }
 
   const handleDelete = async id => {
@@ -145,8 +363,20 @@ export default function Wiederkehrend() {
   }
 
   const toggleAktiv = async wb => {
-    await wiederkehrendApi.update(wb.id, { aktiv: !wb.aktiv })
+    const r = await wiederkehrendApi.update(wb.id, { aktiv: !wb.aktiv })
     await load()
+    setMeldung(null)
+    if (r.data?.mitziehen) setMitziehen({ vorlageId: wb.id, plan: r.data.mitziehen })
+  }
+
+  const mitziehenFertig = (e) => {
+    setMitziehen(null)
+    const teile = []
+    if (e.geaendert) teile.push(`${e.geaendert} geändert`)
+    if (e.geloescht) teile.push(`${e.geloescht} gelöscht`)
+    if (e.angelegt) teile.push(`${e.angelegt} neu angelegt`)
+    if (e.uebersprungen) teile.push(`${e.uebersprungen} übersprungen`)
+    setMeldung(teile.length ? `Geplante Buchungen: ${teile.join(', ')}.` : 'Es war nichts zu tun.')
   }
 
   return (
@@ -160,6 +390,12 @@ export default function Wiederkehrend() {
           </button>
         </div>
       </div>
+
+      {meldung && (
+        <div className="mb-4 rounded px-4 py-3 text-sm bg-green-50 text-green-800 border border-green-200">
+          {meldung}
+        </div>
+      )}
 
       {neuFormular && (
         <div className="card p-4 mb-4">
@@ -277,6 +513,16 @@ export default function Wiederkehrend() {
           </table>
         )}
       </div>
+      {mitziehen && (
+        <MitziehenDialog
+          vorlageId={mitziehen.vorlageId}
+          plan={mitziehen.plan}
+          katName={katName}
+          kontoName={kontoName}
+          onClose={() => setMitziehen(null)}
+          onFertig={mitziehenFertig}
+        />
+      )}
       {dialog}
     </div>
   )

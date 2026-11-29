@@ -10,6 +10,7 @@ import { navItems } from '../components/Layout'
 import { gespeichertesTheme, setzeTheme } from '../theme'
 import MfaBereich from '../components/MfaBereich'
 import UpdateBereich from '../components/UpdateBereich'
+import UeberBereich from '../components/UeberBereich'
 import { ladeBetriebsart } from '../betriebsart'
 
 const DEFAULT = {
@@ -622,6 +623,11 @@ export default function Einstellungen() {
           </div>
         )}
       </div>
+
+      {/* Steht bewusst zuletzt: die Karte nennt nur Stammdaten der Anwendung und
+          muss nie gedrueckt werden - sie gehoert nicht ueber MFA, Update und
+          Backup, die man hier tatsaechlich bedient. */}
+      <UeberBereich />
     </div>
   )
 }

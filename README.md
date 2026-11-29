@@ -94,3 +94,11 @@ scheitert an AGB und Zwei-Faktor-Anmeldung.
 
 [MIT](LICENSE) – Nutzung, Änderung und Weitergabe sind erlaubt, solange der
 Copyright-Hinweis erhalten bleibt. Die Software kommt ohne Gewährleistung.
+
+## Unterstützen
+
+Die App ist kostenlos und bleibt es. Wer die Arbeit daran unterstützen möchte,
+kann das freiwillig per
+[PayPal-Spende](https://www.paypal.com/donate/?hosted_button_id=LEUUMF69P98JN)
+tun – ohne Einfluss auf den Funktionsumfang. Derselbe Hinweis steht in der App
+unter *Einstellungen → Über diese Anwendung*.

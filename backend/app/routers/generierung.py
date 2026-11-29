@@ -16,48 +16,22 @@ from sqlalchemy.orm import Session
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import Buchung, WiederkehrendeBuchung
+from app.services import vorlagen_abgleich
 
 router = APIRouter(prefix="/generierung", tags=["generierung"])
 
 
 def _naechste_daten(wb: WiederkehrendeBuchung, bis: date) -> list[date]:
-    """Gibt alle Fälligkeitsdaten einer Vorlage bis zum Datum `bis` zurück."""
-    start = wb.start_datum
-    if start is None:
-        return []
-    if isinstance(start, str):
-        start = date.fromisoformat(start)
-    if isinstance(bis, str):
-        bis = date.fromisoformat(str(bis))
+    """Gibt alle Fälligkeitsdaten einer Vorlage bis zum Datum `bis` zurück.
 
-    ende = wb.end_datum
-    if isinstance(ende, str) and ende:
-        ende = date.fromisoformat(ende)
-    else:
-        ende = None
-
-    # Start aus der Vergangenheit: nur Termine ab heute generieren
-    heute = date.today()
-    rhythmus = wb.rhythmus  # 'monatlich', 'quartal', 'jaehrlich'
-
-    termine: list[date] = []
-    aktuell = start
-    while aktuell <= bis:
-        if ende and aktuell > ende:
-            break
-        if aktuell >= heute:
-            termine.append(aktuell)
-        if rhythmus == "monatlich":
-            aktuell += relativedelta(months=1)
-        elif rhythmus == "zweimonatlich":
-            aktuell += relativedelta(months=2)
-        elif rhythmus == "quartal":
-            aktuell += relativedelta(months=3)
-        elif rhythmus == "jaehrlich":
-            aktuell += relativedelta(years=1)
-        else:
-            break
-    return termine
+    Start aus der Vergangenheit: nur Termine ab heute. Gerechnet wird in
+    services/vorlagen_abgleich – dasselbe Modul zieht beim Ändern einer Vorlage
+    die schon generierten Buchungen mit, und zwei Reihen, die um einen Tag
+    auseinanderlaufen, wären dort nicht paarweise zuzuordnen.
+    """
+    return vorlagen_abgleich.termine(
+        wb.rhythmus, wb.start_datum, wb.end_datum, date.today(), bis
+    )
 
 
 def _bereits_geplant(db: Session, wb_id: int, datum: date) -> bool:
