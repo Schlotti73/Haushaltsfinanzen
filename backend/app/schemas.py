@@ -291,6 +291,14 @@ class BuchungOut(OrmBase):
     verknuepfung_typ: Optional[str] = None
     geplante_ausgabe_id: Optional[int] = None
     hh_abgleich_status: Optional[str] = None
+    # Beleg durch einen Kontoauszug – unabhängig von `quelle`, die die Herkunft
+    # nennt (eine bestätigte geplante Buchung bleibt "wiederkehrend").
+    kontoauszug_id: Optional[int] = None
+    import_belegt: bool = False
+    auszug_dateiname: Optional[str] = None
+    auszug_von: Optional[str] = None
+    auszug_bis: Optional[str] = None
+    gegenbuchung_konto_id: Optional[int] = None
     positionen: List[BuchungPositionOut] = []
 
 
@@ -497,6 +505,19 @@ class MwstKatEintrag(BaseModel):
     kategorie_id: int
 
 
+class GeschaeftEmpfaengerVorschlag(BaseModel):
+    geschaeft_id: int
+    geschaeft: str
+    empfaenger_id: int
+    empfaenger: str
+    buchungen: int
+
+
+class VorschlagEntscheidung(BaseModel):
+    empfaenger_id: int
+    annehmen: bool
+
+
 class GeschaeftOut(OrmBase):
     id: int
     name: str
@@ -547,6 +568,67 @@ class HaushaltsbuchPositionCreate(BaseModel):
     ocr_bezeichnung: Optional[str] = None
 
 
+class AbgleichZeile(BaseModel):
+    eintrag_id: int
+    datum: str
+    betrag: float
+    bezahlart: str
+    geschaeft: Optional[str] = None
+    positionen: int = 0
+    fotos: int = 0
+    notiz: Optional[str] = None
+    # eindeutig | mehrdeutig | name_abweichend | betrag_abweichend | kein_treffer
+    passung: str
+    anzahl: int = 0
+    buchung_id: Optional[int] = None
+    buchung_datum: Optional[str] = None
+    buchung_betrag: Optional[float] = None
+    buchung_empfaenger: Optional[str] = None
+    buchung_konto_id: Optional[int] = None
+    abstand_tage: Optional[int] = None
+
+
+class AbgleichPaar(BaseModel):
+    eintrag_id: int
+    buchung_id: int
+
+
+class AbgleichAuswahl(BaseModel):
+    paare: List[AbgleichPaar]
+
+
+class EintragAusBuchung(BaseModel):
+    buchung_id: int
+    geschaeft_id: int
+
+
+class EintraegeAusBuchungen(BaseModel):
+    paare: List[EintragAusBuchung]
+
+
+class HaushaltsbuchListeZeile(BaseModel):
+    id: int
+    datum: str
+    geschaeft_id: Optional[int]
+    geschaeft: Optional[str]
+    betrag_gesamt: float
+    bezahlart: str
+    abgleich_status: str
+    herkunft: str
+    positionen: int
+    fotos: int
+    notiz: Optional[str]
+    treffer: Optional[str] = None
+
+
+class HaushaltsbuchListeOut(BaseModel):
+    gesamt: int
+    summe: float
+    seite: int
+    pro_seite: int
+    items: List[HaushaltsbuchListeZeile]
+
+
 class HaushaltsbuchEintragOut(OrmBase):
     id: int
     datum: str
@@ -559,6 +641,7 @@ class HaushaltsbuchEintragOut(OrmBase):
     abgleich_status: str
     ocr_status: str
     notiz: Optional[str]
+    herkunft: str = "erfasst"
     erstellt_am: datetime
     positionen: List[HaushaltsbuchPositionOut] = []
 

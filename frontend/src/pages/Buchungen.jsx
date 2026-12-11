@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { buchungenApi, kontenApi, kategorienApi, projekteApi, empfaengerApi } from '../api'
+import { buchungenApi, kontenApi, kategorienApi, projekteApi, empfaengerApi, geschaefteApi } from '../api'
 import { auswaehlbareKonten } from '../kontoAuswahl'
 import BuchungForm from '../components/BuchungForm'
 import Modal from '../components/Modal'
@@ -8,8 +8,14 @@ import KategorieSelect from '../components/KategorieSelect'
 import { useConfirm } from '../components/useConfirm'
 import { PencilIcon } from '../components/icons'
 
-function TransferDialog({ buchung, konten, kategorien, onClose, onDone }) {
+function TransferDialog({ buchung, konten, kategorien, onClose, onDone, onZurBuchung }) {
   const [kandidaten, setKandidaten] = useState([])
+  const [partner, setPartner] = useState(null)
+  useEffect(() => {
+    if (buchung.ist_transfer && buchung.gegenbuchung_id) {
+      buchungenApi.get(buchung.gegenbuchung_id).then(r => setPartner(r.data)).catch(() => setPartner(null))
+    }
+  }, [buchung.ist_transfer, buchung.gegenbuchung_id])
   const [zielkontoId, setZielkontoId] = useState('')
   const [kategorieId, setKategorieId] = useState('')
   const [saving, setSaving] = useState(false)
@@ -51,7 +57,27 @@ function TransferDialog({ buchung, konten, kategorien, onClose, onDone }) {
     <Modal onClose={onClose} title={`Transfer – ${buchung.empfaenger}`} maxWidth="max-w-lg">
       <div className="space-y-4">
         {buchung.ist_transfer && (
-          <button className="btn-danger w-full" onClick={loese}>Transfer-Verknüpfung lösen</button>
+          <>
+            <p className="text-sm text-gray-600">Diese Buchung ist ein Transfer. Gegenbuchung:</p>
+            {partner ? (
+              <div className="rounded-lg border border-purple-200 bg-purple-50 p-3 grid grid-cols-[6rem_1fr] gap-x-3 gap-y-1 text-sm">
+                <span className="text-gray-500">Konto</span><strong>{kontoName(partner.konto_id)}</strong>
+                <span className="text-gray-500">Datum</span><span>{partner.datum}</span>
+                <span className="text-gray-500">Betrag</span>
+                <span className={`font-mono font-semibold ${partner.betrag < 0 ? 'text-red-600' : 'text-green-700'}`}>{fmt(partner.betrag)}</span>
+                <span className="text-gray-500">Empfänger</span><span>{partner.empfaenger || '–'}</span>
+              </div>
+            ) : (
+              <p className="text-sm text-gray-400">Lädt…</p>
+            )}
+            {partner && (
+              <button type="button" className="text-sm text-blue-600 hover:underline text-left"
+                onClick={() => { onZurBuchung(partner); onClose() }}>
+                Zur Gegenbuchung springen →
+              </button>
+            )}
+            <button className="btn-danger w-full justify-center" onClick={loese}>Transfer-Verknüpfung lösen</button>
+          </>
         )}
 
         {!buchung.ist_transfer && (
@@ -115,157 +141,214 @@ function TransferDialog({ buchung, konten, kategorien, onClose, onDone }) {
 
 const ABGLEICH_LABEL = {
   bar_ohne_konto: { label: 'Bar (kein Konto)', cls: 'badge-gray' },
-  offen: { label: 'Offen – warte auf Bank', cls: 'badge-blue' },
+  offen: { label: 'Offen – wartet auf die Bank-Buchung', cls: 'badge-blue' },
   verknuepft: { label: 'Abgeglichen', cls: 'badge-green' },
 }
 
-function HHDialog({ buchung, onClose, onDone }) {
-  const istHHBuchung = buchung.quelle === 'haushaltsbuch'
-
-  // ── Für HH-eigene Buchungen: zeige verknüpften HHB-Eintrag ─────────────────
-  const [hhEintrag, setHhEintrag] = useState(null)
-  useEffect(() => {
-    if (istHHBuchung) buchungenApi.hhEintrag(buchung.id).then(r => setHhEintrag(r.data)).catch(() => {})
-  }, [buchung.id, istHHBuchung])
-
-  const bestaetigen = async () => {
-    await buchungenApi.hhSelbstBestaetigen(buchung.id)
-    onDone([{ id: buchung.id, hh_abgleich_status: 'verknuepft' }])
-    onClose()
-  }
-
-  // ── Für Nicht-HH-Buchungen: suche passende HHB-Buchungen ──────────────────
+// Haushaltsbuch-Deckung aus Sicht einer Buchung. Drei Lagen:
+//  - Platzhalter (quelle haushaltsbuch): Eintrag zeigen; ist er offen, Bank-Buchungen anbieten
+//  - Bank-Buchung mit Eintrag: Eintrag zeigen, Verknuepfung loesen
+//  - Bank-Buchung ohne Eintrag: offene Eintraege (ihre Platzhalter) anbieten
+// Abgleichen ersetzt immer den Platzhalter durch die Bank-Buchung - es bleibt
+// eine Buchung uebrig, deshalb laedt die Liste danach neu.
+function HHDialog({ buchung, konten, geschaefte, onClose, onDone }) {
+  const istPlatzhalter = buchung.quelle === 'haushaltsbuch'
+  const hatEintrag = !!buchung.hh_abgleich_status
+  const [eintrag, setEintrag] = useState(null)
   const [kandidaten, setKandidaten] = useState([])
-  const [verknuepft, setVerknuepft] = useState(null)
   const [suchText, setSuchText] = useState('')
   const [suchErgebnisse, setSuchErgebnisse] = useState([])
+  const [fehler, setFehler] = useState('')
+  const kontoName = (id) => konten.find(k => k.id === id)?.name ?? '–'
+
+  const sucheBank = istPlatzhalter && buchung.hh_abgleich_status === 'offen'
+  const sucheEintrag = !istPlatzhalter && !hatEintrag
 
   useEffect(() => {
-    if (istHHBuchung) return
-    buchungenApi.hhKandidaten(buchung.id).then(r => setKandidaten(r.data))
-    if (buchung.verknuepft_mit_id) {
-      buchungenApi.get(buchung.verknuepft_mit_id).then(r => setVerknuepft(r.data)).catch(() => {})
-    } else {
-      setVerknuepft(null)
-    }
-  }, [buchung.id, buchung.verknuepft_mit_id, istHHBuchung])
+    if (hatEintrag) buchungenApi.hhEintrag(buchung.id).then(r => setEintrag(r.data)).catch(() => {})
+    if (sucheBank || sucheEintrag) buchungenApi.hhKandidaten(buchung.id).then(r => setKandidaten(r.data))
+  }, [buchung.id, hatEintrag, sucheBank, sucheEintrag])
 
   useEffect(() => {
-    if (istHHBuchung || !suchText.trim()) { setSuchErgebnisse([]); return }
+    if (!(sucheBank || sucheEintrag) || !suchText.trim()) { setSuchErgebnisse([]); return }
     const t = setTimeout(() => {
-      buchungenApi.list({ suche: suchText.trim(), pro_seite: 10 })
-        .then(r => setSuchErgebnisse(
-          r.data.items.filter(b => b.id !== buchung.id && !b.verknuepft_mit_id)
-        ))
+      buchungenApi.list({ suche: suchText.trim(), pro_seite: 20 }).then(r => setSuchErgebnisse(
+        r.data.items.filter(b => b.id !== buchung.id && (sucheBank
+          ? b.quelle !== 'haushaltsbuch' && !b.hh_abgleich_status && !b.ist_transfer
+          : b.quelle === 'haushaltsbuch' && b.hh_abgleich_status === 'offen'))
+      ))
     }, 300)
     return () => clearTimeout(t)
-  }, [suchText, buchung.id, istHHBuchung])
+  }, [suchText, buchung.id, sucheBank, sucheEintrag])
 
-  const verknuepfe = async (zielId) => {
-    const r = await buchungenApi.hhVerknuepfen(buchung.id, zielId)
-    onDone([
-      { ...r.data },
-      { id: zielId, verknuepft_mit_id: buchung.id, verknuepfung_typ: 'kontoauszug', hh_abgleich_status: 'verknuepft' },
-    ])
-    onClose()
+  const verknuepfe = async (andereId) => {
+    setFehler('')
+    try {
+      await buchungenApi.hhVerknuepfen(buchung.id, andereId)
+      onDone(); onClose()
+    } catch (e) {
+      setFehler(e.response?.data?.detail || 'Abgleich fehlgeschlagen')
+    }
   }
   const loese = async () => {
-    const partnerId = buchung.verknuepft_mit_id
-    const r = await buchungenApi.hhLoesen(buchung.id)
-    const patches = [{ ...r.data }]
-    if (partnerId) patches.push({ id: partnerId, verknuepft_mit_id: null, verknuepfung_typ: null })
-    onDone(patches)
-    onClose()
+    await buchungenApi.hhLoesen(buchung.id)
+    onDone(); onClose()
+  }
+
+  // Neuer Eintrag direkt an dieser Bank-Buchung – nur für gebuchte Ausgaben.
+  const kannAnlegen = sucheEintrag && buchung.status === 'gebucht' && buchung.betrag < 0 && !buchung.ist_transfer
+  const [neuGeschaeft, setNeuGeschaeft] = useState(
+    () => String(geschaefte.find(g => buchung.empfaenger_id && g.empfaenger_id === buchung.empfaenger_id)?.id ?? ''),
+  )
+  const vorbelegt = !!neuGeschaeft && geschaefte.some(g => String(g.id) === neuGeschaeft && g.empfaenger_id === buchung.empfaenger_id)
+  const legeAn = async () => {
+    setFehler('')
+    const r = await buchungenApi.hhEintraegeAnlegen([{ buchung_id: buchung.id, geschaeft_id: Number(neuGeschaeft) }])
+    if (r.data.fehler.length) { setFehler(r.data.fehler[0].grund); return }
+    onDone(); onClose()
   }
 
   const KandidatButton = ({ k }) => (
-    <button className="w-full text-left card hover:border-blue-300 p-3" onClick={() => verknuepfe(k.id)}>
-      <div className="flex justify-between">
-        <span className="font-medium">{k.empfaenger || '–'}</span>
-        <span className={`font-mono font-medium ${k.betrag < 0 ? 'text-red-600' : 'text-green-700'}`}>{fmt(k.betrag)}</span>
+    <button className={`w-full text-left card p-3 hover:border-blue-300 ${k.passend ? 'border-blue-200 bg-blue-50' : ''}`} onClick={() => verknuepfe(k.id)}>
+      <div className="flex justify-between gap-3">
+        <span className="font-medium truncate">{k.empfaenger || '–'}</span>
+        <span className={`font-mono font-medium whitespace-nowrap ${k.betrag < 0 ? 'text-red-600' : 'text-green-700'}`}>{fmt(k.betrag)}</span>
       </div>
-      <div className="text-xs text-gray-400 mt-0.5">{k.datum}</div>
+      <div className="text-xs text-gray-500 mt-0.5">{k.datum} · {kontoName(k.konto_id)}{k.passend ? ' · passt genau' : ''}</div>
     </button>
   )
 
+  const titel = hatEintrag ? 'Haushaltsbuch-Eintrag' : 'Mit Haushaltsbuch abgleichen'
   return (
-    <Modal onClose={onClose} title={istHHBuchung ? 'Haushaltsbuch-Eintrag' : 'HHB verknüpfen'} maxWidth="max-w-lg">
-
-      {/* HH-eigene Buchung → zeige den zugehörigen HHB-Eintrag */}
-      {istHHBuchung && (
-        hhEintrag ? (
-          <div className="space-y-3">
-            <div className="rounded-lg border border-gray-200 p-3 space-y-1">
-              <div className="flex justify-between items-center">
-                <span className="font-medium">{hhEintrag.geschaeft?.name || buchung.empfaenger || '–'}</span>
-                <span className="font-mono font-medium text-red-600">{fmt(-hhEintrag.betrag_gesamt)}</span>
-              </div>
-              <div className="text-xs text-gray-400">{hhEintrag.datum} · {hhEintrag.bezahlart}</div>
-              <div className="flex gap-2 mt-1">
-                {(() => { const s = ABGLEICH_LABEL[hhEintrag.abgleich_status]; return s ? <span className={`badge ${s.cls}`}>{s.label}</span> : null })()}
-              </div>
+    <Modal onClose={onClose} title={titel} maxWidth="max-w-lg">
+      <div className="space-y-3">
+        {hatEintrag && (eintrag ? (
+          <div className="rounded-lg border border-gray-200 p-3 space-y-1">
+            <div className="flex justify-between items-center gap-3">
+              <span className="font-medium">{eintrag.geschaeft?.name || buchung.empfaenger || '–'}</span>
+              <span className="font-mono font-medium text-red-600">{fmt(-eintrag.betrag_gesamt)}</span>
             </div>
-            {hhEintrag.abgleich_status === 'offen' && (
-              <button className="btn-primary w-full justify-center" onClick={bestaetigen}>
-                Als abgeglichen markieren
-              </button>
-            )}
-            {hhEintrag.abgleich_status === 'verknuepft' && (
-              <p className="text-sm text-green-700">Dieser Eintrag ist bereits abgeglichen.</p>
-            )}
+            <div className="text-xs text-gray-500">{eintrag.datum} · {eintrag.bezahlart} · {eintrag.positionen?.length ?? 0} Positionen</div>
+            {(() => { const l = ABGLEICH_LABEL[eintrag.abgleich_status]; return l ? <span className={`badge ${l.cls}`}>{l.label}</span> : null })()}
           </div>
-        ) : (
-          <p className="text-gray-400 text-sm">Lädt…</p>
-        )
-      )}
+        ) : <p className="text-gray-400 text-sm">Lädt…</p>)}
 
-      {/* Nicht-HH-Buchung → suche passende HHB-Einträge */}
-      {!istHHBuchung && (
-        <>
-          {buchung.verknuepft_mit_id && (
-            <div className="rounded-lg border border-teal-200 bg-teal-50 p-3 space-y-2">
-              <div className="text-xs font-medium text-teal-700">Aktuell verknüpft</div>
-              {verknuepft ? (
-                <div className="flex justify-between items-center">
-                  <div>
-                    <div className="font-medium">{verknuepft.empfaenger || '–'}</div>
-                    <div className="text-xs text-gray-400 mt-0.5">{verknuepft.datum}</div>
-                  </div>
-                  <span className={`font-mono font-medium ${verknuepft.betrag < 0 ? 'text-red-600' : 'text-green-700'}`}>{fmt(verknuepft.betrag)}</span>
-                </div>
-              ) : (
-                <div className="text-sm text-gray-400">Lädt…</div>
-              )}
-              <button className="btn-danger w-full justify-center" onClick={loese}>Verknüpfung lösen</button>
+        {hatEintrag && !istPlatzhalter && (
+          <>
+            <p className="text-sm text-gray-600">Diese Bank-Buchung deckt den Eintrag. Lösen gibt ihm wieder eine eigene Platzhalter-Buchung, er steht danach auf „offen“.</p>
+            <button className="btn-danger w-full justify-center" onClick={loese}>Verknüpfung lösen</button>
+          </>
+        )}
+        {istPlatzhalter && buchung.hh_abgleich_status === 'bar_ohne_konto' && (
+          <p className="text-sm text-gray-600">Barzahlung – dazu gibt es keine Bank-Buchung, ein Abgleich ist nicht nötig.</p>
+        )}
+
+        {(sucheBank || sucheEintrag) && (
+          <>
+            <p className="text-sm text-gray-600">
+              {sucheBank ? 'Passende Bank-Buchungen:' : 'Offene Haushaltsbuch-Einträge, die passen könnten:'}
+            </p>
+            {kandidaten.map(k => <KandidatButton key={k.id} k={k} />)}
+            {kandidaten.length === 0 && <p className="text-sm text-gray-400">Keine Vorschläge.</p>}
+            <div>
+              <label className="label">{kandidaten.length ? 'Oder suchen' : 'Suchen'}</label>
+              <input className="input" placeholder="Empfänger suchen…" value={suchText}
+                onChange={e => setSuchText(e.target.value)} autoFocus={kandidaten.length === 0} />
             </div>
-          )}
-          {!buchung.verknuepft_mit_id && (
-            <>
-              {kandidaten.length > 0 && (
-                <div className="text-xs text-gray-400 font-medium uppercase tracking-wide">Automatische Vorschläge</div>
-              )}
-              {kandidaten.map(k => <KandidatButton key={k.id} k={k} />)}
-              <div>
-                <div className="text-xs text-gray-400 font-medium uppercase tracking-wide mb-1">
-                  {kandidaten.length === 0 ? 'Keine Vorschläge – manuell suchen' : 'Oder manuell suchen'}
-                </div>
-                <input
-                  className="input"
-                  placeholder="Empfänger suchen…"
-                  value={suchText}
-                  onChange={e => setSuchText(e.target.value)}
-                  autoFocus={kandidaten.length === 0}
-                />
-              </div>
-              {suchErgebnisse.map(k => <KandidatButton key={k.id} k={k} />)}
-              {suchText.trim() && suchErgebnisse.length === 0 && (
-                <p className="text-gray-400 text-sm">Keine Buchungen gefunden</p>
-              )}
-            </>
-          )}
-        </>
-      )}
+            {suchErgebnisse.map(k => <KandidatButton key={k.id} k={k} />)}
+            {suchText.trim() && suchErgebnisse.length === 0 && <p className="text-gray-400 text-sm">Keine Buchungen gefunden</p>}
+            <p className="text-xs text-gray-500">Abgleichen hängt den Eintrag an die Bank-Buchung und <strong>löscht den Platzhalter</strong> – danach zählt der Einkauf nur noch einmal.</p>
+          </>
+        )}
+        {kannAnlegen && (
+          <div className="rounded-lg border border-gray-200 p-3 space-y-2">
+            <p className="text-sm font-medium">Neuen Eintrag aus dieser Buchung anlegen</p>
+            <div>
+              <label className="label" htmlFor="hh-neu-geschaeft">Geschäft</label>
+              <select id="hh-neu-geschaeft" className="input" value={neuGeschaeft} onChange={e => setNeuGeschaeft(e.target.value)}>
+                <option value="">– Geschäft wählen –</option>
+                {geschaefte.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+              </select>
+              <p className="text-xs text-gray-500 mt-1">
+                {vorbelegt ? 'Vorbelegt über den Empfänger-Link des Geschäfts.' : 'Der Empfänger ist mit keinem Geschäft verknüpft – bitte wählen.'}
+              </p>
+            </div>
+            <p className="text-xs text-gray-500">Der Eintrag hängt gleich an dieser Buchung und gilt als abgeglichen, ohne Artikel. Datum ist das Bank-Datum; Artikel, Foto und Datum kannst du im Haushaltsbuch nachtragen.</p>
+            <button className="btn-primary" disabled={!neuGeschaeft} onClick={legeAn}>Eintrag anlegen</button>
+          </div>
+        )}
+        {fehler && <p className="text-sm text-red-600">{fehler}</p>}
+      </div>
+    </Modal>
+  )
+}
 
+// Haushaltsbuch-Einträge zu mehreren Bank-Buchungen auf einmal anlegen. Das
+// Geschäft ist über den Empfänger-Link vorbelegt; ohne Geschäft wird eine Zeile
+// übersprungen. Nicht geeignete Buchungen (Einnahmen, Transfers, Platzhalter,
+// schon gedeckte) zeigt der Dialog gar nicht erst an.
+function HhbAnlegenDialog({ buchungen, geschaefte, onClose, onDone }) {
+  const geeignet = buchungen.filter(b => b.status === 'gebucht' && b.betrag < 0 && !b.ist_transfer
+    && b.quelle !== 'haushaltsbuch' && !b.hh_abgleich_status)
+  const [wahl, setWahl] = useState(() => Object.fromEntries(geeignet.map(b => [b.id,
+    String(geschaefte.find(g => b.empfaenger_id && g.empfaenger_id === b.empfaenger_id)?.id ?? '')])))
+  const [fehler, setFehler] = useState([])
+  const [laeuft, setLaeuft] = useState(false)
+  const bereit = geeignet.filter(b => wahl[b.id])
+  const ohne = geeignet.length - bereit.length
+  const uebrig = buchungen.length - geeignet.length
+
+  const anlegen = async () => {
+    setLaeuft(true)
+    const r = await buchungenApi.hhEintraegeAnlegen(bereit.map(b => ({ buchung_id: b.id, geschaeft_id: Number(wahl[b.id]) })))
+    setLaeuft(false)
+    if (r.data.fehler.length) { setFehler(r.data.fehler); onDone(false); return }
+    onDone(true)
+  }
+  const zeile = (id) => buchungen.find(b => b.id === id)
+
+  return (
+    <Modal onClose={onClose} title="Haushaltsbuch-Einträge anlegen" maxWidth="max-w-2xl">
+      <div className="space-y-3">
+        <p className="text-sm text-gray-600">
+          Jeder Eintrag hängt direkt an seiner Bank-Buchung und gilt damit als abgeglichen. Es entsteht kein
+          Platzhalter, Saldo und Statistik ändern sich nicht. Artikel und Foto kannst du später im Haushaltsbuch ergänzen.
+        </p>
+        {geeignet.length > 0 ? (
+          <div className="border rounded-lg divide-y max-h-80 overflow-y-auto">
+            {geeignet.map(b => (
+              <div key={b.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2">
+                <div className="text-sm min-w-0">
+                  <span className="font-medium">{b.empfaenger || '–'}</span>
+                  <span className="text-gray-500"> · {b.datum} · {fmt(b.betrag)}</span>
+                </div>
+                <select className={`input sm:w-48 ${wahl[b.id] ? '' : 'border-amber-500'}`} value={wahl[b.id]}
+                  aria-label={`Geschäft für ${b.empfaenger || 'Buchung'} vom ${b.datum}`}
+                  onChange={e => setWahl(w => ({ ...w, [b.id]: e.target.value }))}>
+                  <option value="">– Geschäft wählen –</option>
+                  {geschaefte.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                </select>
+              </div>
+            ))}
+          </div>
+        ) : <p className="text-sm text-gray-500">Keine der ausgewählten Buchungen ist ein Einkauf ohne Haushaltsbuch-Eintrag.</p>}
+        {ohne > 0 && <p className="text-xs text-amber-700">{ohne === 1 ? '1 Buchung hat' : `${ohne} Buchungen haben`} kein Geschäft und {ohne === 1 ? 'wird' : 'werden'} übersprungen, solange keins gewählt ist.</p>}
+        {uebrig > 0 && <p className="text-xs text-gray-500">{uebrig === 1 ? '1 ausgewählte Buchung kommt' : `${uebrig} ausgewählte Buchungen kommen`} nicht in Frage (Einnahme, Transfer, geplant oder schon im Haushaltsbuch).</p>}
+        {fehler.length > 0 && (
+          <div className="text-sm text-red-700 space-y-1">
+            <p>Nicht angelegt:</p>
+            <ul className="list-disc pl-5">{fehler.map(f => <li key={f.buchung_id}>{zeile(f.buchung_id)?.empfaenger || f.buchung_id} {zeile(f.buchung_id)?.datum}: {f.grund}</li>)}</ul>
+          </div>
+        )}
+        <div className="flex justify-end gap-2">
+          <button className="btn-secondary" onClick={onClose}>{fehler.length ? 'Schließen' : 'Abbrechen'}</button>
+          {!fehler.length && (
+            <button className="btn-primary" disabled={!bereit.length || laeuft} onClick={anlegen}>
+              {bereit.length === 1 ? '1 Eintrag anlegen' : `${bereit.length} Einträge anlegen`}
+            </button>
+          )}
+        </div>
+      </div>
     </Modal>
   )
 }
@@ -285,6 +368,60 @@ function fmtDatum(s) {
 // keine Erweiterung des CheckConstraints - ein dritter DB-Wert muesste von
 // jemandem umgeschaltet werden und waere in jeder "status IN (...)"-Abfrage der
 // App nachzutragen, sonst fiele die Buchung still aus Kurve und Statistik.
+// Rueckfrage beim Loeschen: nennt, was am Haushaltsbuch und an Transfers
+// haengt. Ein Platzhalter nimmt seinen Eintrag samt Fotos mit, eine
+// Bank-Buchung gibt ihn frei (er bekommt wieder einen Platzhalter).
+function loeschFrage(v) {
+  const n = v.anzahl
+  const was = n === 1 ? 'Buchung' : `${n} Buchungen`
+  const weg = v.eintraege_mitloeschen
+  const frei = v.eintraege_freigeben
+  if (!weg.length && !frei.length && !v.transfers_bereinigen) return { text: `${was} löschen?`, knopf: 'Löschen' }
+  const eintragZeile = (e) => (
+    <li key={e.eintrag_id}>
+      <strong>{e.datum} · {e.geschaeft || '–'} · {fmt(e.betrag)} {e.bezahlart}</strong>
+      <span className="text-gray-500"> – {e.positionen} Positionen, {e.fotos} {e.fotos === 1 ? 'Foto' : 'Fotos'}</span>
+    </li>
+  )
+  const liste = (es) => (
+    <>
+      <ul className="mt-1 list-disc pl-5">{es.slice(0, 5).map(eintragZeile)}</ul>
+      {es.length > 5 && <span className="text-gray-500">… und {es.length - 5} weitere</span>}
+    </>
+  )
+  const fotos = weg.reduce((summe, e) => summe + e.fotos, 0)
+  const text = (
+    <span className="block space-y-3 text-sm">
+      <span className="block text-base">{was} löschen?</span>
+      {weg.length > 0 && (
+        <span className="block">
+          {n === 1 ? 'Diese Buchung ist der Platzhalter eines Haushaltsbuch-Eintrags' : `${weg.length} davon sind Platzhalter von Haushaltsbuch-Einträgen`}.
+          {' '}Ohne Buchung kann ein Eintrag nicht bestehen – er wird mitgelöscht{fotos ? ', samt Fotos' : ''}:
+          {liste(weg)}
+        </span>
+      )}
+      {frei.length > 0 && (
+        <span className="block">
+          {frei.length === 1 ? 'An dieser Bank-Buchung hängt ein Haushaltsbuch-Eintrag' : `An ${frei.length} Bank-Buchungen hängen Haushaltsbuch-Einträge`}.
+          {' '}Er bleibt erhalten, bekommt wieder eine Platzhalter-Buchung und steht auf „offen“:
+          {liste(frei)}
+        </span>
+      )}
+      {v.transfers_bereinigen > 0 && (
+        <span className="block text-gray-600">
+          {v.transfers_bereinigen === 1
+            ? 'Die Gegenbuchung des Transfers bleibt stehen und ist danach kein Transfer mehr.'
+            : `${v.transfers_bereinigen} Gegenbuchungen bleiben stehen und sind danach keine Transfers mehr.`}
+        </span>
+      )}
+    </span>
+  )
+  let knopf = 'Löschen'
+  if (weg.length === 1 && n === 1) knopf = fotos ? 'Eintrag samt Foto löschen' : 'Eintrag mitlöschen'
+  else if (weg.length) knopf = 'Mit Einträgen löschen'
+  return { text, knopf }
+}
+
 function istUeberfaellig(b) {
   return b.status === 'geplant' && b.datum < new Date().toISOString().slice(0, 10)
 }
@@ -453,7 +590,29 @@ function MehrfachAendernDialog({ anzahl, kategorien, empfaenger, onClose, onSave
 
 // Status- und Herkunfts-Badges. Von Tabelle und Karte gemeinsam genutzt, damit
 // beide Darstellungen nicht auseinanderlaufen.
-function StatusBadges({ b, hhbAktiv, onStatusUmschalten, onTransfer, onHhb }) {
+// Herkunft einer Buchung, die ein Kontoauszug belegt. "import" selbst braucht
+// keinen Zusatz; die anderen sagen, dass eine vorhandene Buchung bestaetigt wurde.
+const HERKUNFT = {
+  wiederkehrend: 'aus Vorlage',
+  manuell: 'von Hand',
+  haushaltsbuch: 'aus Haushaltsbuch',
+}
+
+// Genau ein Abzeichen je Buchung, aus dem Status des Eintrags, den sie deckt -
+// am Platzhalter "offen"/"bar", an der Bank-Buchung "✓".
+const HHB_ABZEICHEN = {
+  verknuepft: { text: 'HHB ✓', cls: 'bg-green-100 text-green-800' },
+  offen: { text: 'HHB offen', cls: 'bg-orange-100 text-orange-800' },
+  bar_ohne_konto: { text: 'HHB bar', cls: 'bg-gray-100 text-gray-600' },
+}
+
+function importTitel(b) {
+  if (!b.auszug_dateiname) return 'Durch einen Kontoauszug belegt'
+  const zeitraum = b.auszug_von && b.auszug_bis ? ` · ${b.auszug_von} – ${b.auszug_bis}` : ''
+  return `Kontoauszug ${b.auszug_dateiname}${zeitraum}`
+}
+
+function StatusBadges({ b, hhbAktiv, kontoNameVon, onStatusUmschalten, onTransfer, onHhb }) {
   const gebucht = b.status === 'gebucht'
   // Dritter Zustand, aber kein dritter Status: ueberfaellig wird gerechnet und
   // nie gespeichert. aria-checked bleibt deshalb zweiwertig - der Schieber
@@ -480,15 +639,20 @@ function StatusBadges({ b, hhbAktiv, onStatusUmschalten, onTransfer, onHhb }) {
         <span className="reiter" aria-hidden="true" />
         <span className="wort">{wort}</span>
       </button>
-      {b.quelle === 'import' && <span className="badge bg-sky-100 text-sky-800" title="Via Kontoauszug importiert">↓ Import</span>}
-      {b.ist_transfer && <span className="badge bg-purple-100 text-purple-800 cursor-pointer" onClick={() => onTransfer(b)}>Transfer</span>}
-      {hhbAktiv && b.verknuepft_mit_id && <span className="badge bg-teal-100 text-teal-800 cursor-pointer" onClick={() => onHhb(b)}>HHB ✓</span>}
-      {hhbAktiv && b.quelle === 'haushaltsbuch' && (() => {
-        const s = b.hh_abgleich_status
-        if (s === 'verknuepft') return <span className="badge bg-green-100 text-green-800 cursor-pointer" onClick={() => onHhb(b)}>HHB ✓</span>
-        if (s === 'offen') return <span className="badge bg-orange-100 text-orange-800 cursor-pointer" onClick={() => onHhb(b)}>HHB offen</span>
-        if (s === 'bar_ohne_konto') return <span className="badge bg-gray-100 text-gray-600 cursor-pointer" onClick={() => onHhb(b)}>HHB bar</span>
-        return <span className="badge bg-orange-100 text-orange-800 cursor-pointer" onClick={() => onHhb(b)}>HHB</span>
+      {b.import_belegt && (
+        <span className="badge bg-sky-100 text-sky-800" title={importTitel(b)}>
+          ↓ Import{HERKUNFT[b.quelle] && <span className="font-normal text-sky-900"> · {HERKUNFT[b.quelle]}</span>}
+        </span>
+      )}
+      {b.ist_transfer && (
+        <button type="button" className="badge bg-purple-100 text-purple-800 cursor-pointer" onClick={() => onTransfer(b)}
+          title={b.gegenbuchung_konto_id ? `Gegenbuchung auf ${kontoNameVon(b.gegenbuchung_konto_id)}` : 'Transfer'}>
+          Transfer{b.gegenbuchung_konto_id ? ` ↔ ${kontoNameVon(b.gegenbuchung_konto_id)}` : ''}
+        </button>
+      )}
+      {hhbAktiv && HHB_ABZEICHEN[b.hh_abgleich_status] && (() => {
+        const a = HHB_ABZEICHEN[b.hh_abgleich_status]
+        return <button type="button" className={`badge ${a.cls} cursor-pointer`} onClick={() => onHhb(b)}>{a.text}</button>
       })()}
     </div>
   )
@@ -576,6 +740,8 @@ export default function Buchungen() {
   // true = nicht die angehakten Zeilen, sondern alle Treffer des aktuellen Filters
   const [alleGefiltert, setAlleGefiltert] = useState(false)
   const [aendernOffen, setAendernOffen] = useState(false)
+  const [hhbAnlegenOffen, setHhbAnlegenOffen] = useState(false)
+  const [geschaefte, setGeschaefte] = useState([])
 
   useEffect(() => {
     sessionStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify(filter))
@@ -603,6 +769,7 @@ export default function Buchungen() {
     kategorienApi.flat().then((r) => setKategorien(r.data))
     projekteApi.list().then((r) => setProjekte(r.data))
     empfaengerApi.list().then((r) => setEmpfaengerListe(r.data))
+    if (hhbAktiv) geschaefteApi.list().then((r) => setGeschaefte(r.data))
   }, [])
 
   // Laufende Nummer gegen ueberholende Antworten: aendert sich der Filter,
@@ -712,13 +879,15 @@ export default function Buchungen() {
   }
   const handleEdit = (b) => { setEditItem(b); setShowForm(true) }
   const handleDelete = async (id) => {
-    if (!await confirm('Buchung löschen?')) return
+    const frage = loeschFrage((await buchungenApi.loeschVorschau([id])).data)
+    if (!await confirm(frage.text, { knopf: frage.knopf })) return
     await buchungenApi.delete(id)
     load()
   }
   const handleDeleteBulk = async () => {
     const ids = [...auswahl]
-    if (!await confirm(`${ids.length} Buchung${ids.length !== 1 ? 'en' : ''} löschen?`)) return
+    const frage = loeschFrage((await buchungenApi.loeschVorschau(ids)).data)
+    if (!await confirm(frage.text, { knopf: frage.knopf })) return
     await buchungenApi.deleteBulk(ids)
     beendeMehrfachModus()
     load()
@@ -744,8 +913,10 @@ export default function Buchungen() {
     return next
   })
   // Gemeinsame Handler fuer Tabellenzeile und Karte
+  const kontoNameVon = (id) => konten.find(k => k.id === id)?.name ?? '–'
   const zeilenProps = {
     hhbAktiv,
+    kontoNameVon,
     onStatusUmschalten: handleStatusUmschalten,
     onTransfer: setTransferItem,
     onHhb: setHhItem,
@@ -839,6 +1010,11 @@ export default function Buchungen() {
                   <button className="btn-secondary" onClick={() => setAendernOffen(true)}>
                     {alleGefiltert ? `alle ${gesamt}` : auswahl.size} ändern
                   </button>
+                  {hhbAktiv && !alleGefiltert && (
+                    <button className="btn-secondary" onClick={() => setHhbAnlegenOffen(true)}>
+                      Haushaltsbuch-Einträge anlegen
+                    </button>
+                  )}
                   <button className="btn-danger" onClick={handleDeleteBulk} disabled={alleGefiltert}>
                     {alleGefiltert ? 'löschen' : `${auswahl.size} löschen`}
                   </button>
@@ -929,6 +1105,7 @@ export default function Buchungen() {
             {/* Abkuerzung wie gebucht_geplant_mN: resolveFilter macht daraus
                 "geplant bis gestern". Die Erinnerung verlinkt hierauf. */}
             <option value="ueberfaellig">Überfällig</option>
+            {hhbAktiv && <option value="einkauf_ohne_hhb">Einkauf ohne Haushaltsbuch-Eintrag</option>}
             <option value="gebucht_geplant_m0">Gebucht + Geplant (dieser Monat)</option>
             <option value="gebucht_geplant_m1">Gebucht + Geplant (nächster Monat)</option>
             <option value="gebucht_geplant_m2">Gebucht + Geplant (+2 Monate)</option>
@@ -1080,6 +1257,14 @@ export default function Buchungen() {
           onSave={handleAendernBulk}
         />
       )}
+      {hhbAnlegenOffen && (
+        <HhbAnlegenDialog
+          buchungen={items.filter(b => auswahl.has(b.id))}
+          geschaefte={geschaefte}
+          onClose={() => setHhbAnlegenOffen(false)}
+          onDone={(fertig) => { load(); if (fertig) { setHhbAnlegenOffen(false); beendeMehrfachModus() } }}
+        />
+      )}
       {transferItem && (
         <TransferDialog
           buchung={transferItem}
@@ -1087,13 +1272,19 @@ export default function Buchungen() {
           kategorien={kategorien}
           onClose={() => setTransferItem(null)}
           onDone={patchItems}
+          onZurBuchung={(p) => {
+            setFilter({ ...filterDefault, konto_id: String(p.konto_id ?? ''), datum_von: p.datum, datum_bis: p.datum })
+            setSeite(1)
+          }}
         />
       )}
       {hhItem && (
         <HHDialog
           buchung={hhItem}
+          konten={konten}
+          geschaefte={geschaefte}
           onClose={() => setHhItem(null)}
-          onDone={patchItems}
+          onDone={load}
         />
       )}
       {dialog}

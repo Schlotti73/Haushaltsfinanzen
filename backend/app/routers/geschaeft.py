@@ -16,12 +16,16 @@ import re
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
 from app.auth import get_current_user, require_admin
 from app.database import get_db
-from app.models import Geschaeft, KassenzettelMuster
-from app.schemas import GeschaeftCreate, GeschaeftOut, GeschaeftUpdate, MwstKatEintrag
+from app.models import Buchung, Empfaenger, Geschaeft, GeschaeftEmpfaengerAbgelehnt, KassenzettelMuster
+from app.schemas import (
+    GeschaeftCreate, GeschaeftEmpfaengerVorschlag, GeschaeftOut, GeschaeftUpdate, MwstKatEintrag,
+    VorschlagEntscheidung,
+)
 
 router = APIRouter(prefix="/geschaefte", tags=["geschaefte"])
 
@@ -115,6 +119,60 @@ def list_geschaefte(
     if suche:
         q = q.filter(Geschaeft.name.ilike(f"%{suche}%"))
     return [_out(g) for g in q.order_by(Geschaeft.name).all()]
+
+
+def _empfaenger_vorschlaege(db: Session) -> list[GeschaeftEmpfaengerVorschlag]:
+    """Je Geschäft ohne Empfänger-Link der Empfänger, dessen Name den
+    Geschäftsnamen enthält – bei mehreren der mit den meisten Buchungen.
+    Abgelehnte Paare kommen nicht wieder. Verknüpft wird erst auf Zustimmung."""
+    anzahl = dict(
+        db.query(Buchung.empfaenger_id, func.count(Buchung.id))
+        .filter(Buchung.empfaenger_id.isnot(None), Buchung.quelle != "haushaltsbuch")
+        .group_by(Buchung.empfaenger_id).all()
+    )
+    abgelehnt = {(a.geschaeft_id, a.empfaenger_id) for a in db.query(GeschaeftEmpfaengerAbgelehnt).all()}
+    vergeben = {g.empfaenger_id for g in db.query(Geschaeft).filter(Geschaeft.empfaenger_id.isnot(None))}
+    empfaenger = db.query(Empfaenger).all()
+    out = []
+    for g in db.query(Geschaeft).filter(Geschaeft.aktiv == True, Geschaeft.empfaenger_id.is_(None)).order_by(Geschaeft.name):
+        name = g.name.strip().lower()
+        if len(name) < 3:
+            continue
+        treffer = [
+            e for e in empfaenger
+            if name in (e.name or "").lower() and (g.id, e.id) not in abgelehnt and e.id not in vergeben
+        ]
+        if not treffer:
+            continue
+        e = max(treffer, key=lambda x: (anzahl.get(x.id, 0), -len(x.name)))
+        out.append(GeschaeftEmpfaengerVorschlag(
+            geschaeft_id=g.id, geschaeft=g.name, empfaenger_id=e.id, empfaenger=e.name,
+            buchungen=anzahl.get(e.id, 0),
+        ))
+    return out
+
+
+@router.get("/empfaenger-vorschlaege", response_model=list[GeschaeftEmpfaengerVorschlag])
+def empfaenger_vorschlaege(db: Session = Depends(get_db), _=Depends(get_current_user)):
+    return _empfaenger_vorschlaege(db)
+
+
+@router.post("/{geschaeft_id}/empfaenger-vorschlag", response_model=GeschaeftOut)
+def empfaenger_vorschlag_entscheiden(
+    geschaeft_id: int, body: VorschlagEntscheidung, db: Session = Depends(get_db), _=Depends(get_current_user),
+):
+    g = db.get(Geschaeft, geschaeft_id)
+    if not g:
+        raise HTTPException(404, "Geschäft nicht gefunden")
+    if not db.get(Empfaenger, body.empfaenger_id):
+        raise HTTPException(404, "Empfänger nicht gefunden")
+    if body.annehmen:
+        g.empfaenger_id = body.empfaenger_id
+    elif not db.get(GeschaeftEmpfaengerAbgelehnt, (geschaeft_id, body.empfaenger_id)):
+        db.add(GeschaeftEmpfaengerAbgelehnt(geschaeft_id=geschaeft_id, empfaenger_id=body.empfaenger_id))
+    db.commit()
+    db.refresh(g)
+    return _out(g)
 
 
 @router.get("/{geschaeft_id}", response_model=GeschaeftOut)

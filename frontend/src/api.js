@@ -86,6 +86,8 @@ export const buchungenApi = {
   update: (id, data) => api.patch(`/buchungen/${id}`, data),
   delete: (id) => api.delete(`/buchungen/${id}`),
   deleteBulk: (ids) => api.delete('/buchungen/bulk', { data: ids }),
+  loeschVorschau: (ids) => api.post('/buchungen/loesch-vorschau', ids),
+  hhEintraegeAnlegen: (paare) => api.post('/buchungen/hh-eintraege-anlegen', { paare }),
   // body: { ids } oder { alle_gefilterten: true, filter } plus die zu setzenden Felder
   updateBulk: (body) => api.patch('/buchungen/bulk', body),
   exportUrl: (format, filter) => {
@@ -100,7 +102,6 @@ export const buchungenApi = {
   hhVerknuepfen: (id, hhId) => api.post(`/buchungen/${id}/hh-verknuepfen`, null, { params: { hh_id: hhId } }),
   hhLoesen: (id) => api.post(`/buchungen/${id}/hh-loesen`),
   hhEintrag: (id) => api.get(`/buchungen/${id}/hh-eintrag`),
-  hhSelbstBestaetigen: (id) => api.post(`/buchungen/${id}/hh-selbst-bestaetigen`),
 }
 
 // ── Wiederkehrende Buchungen ──────────────────────────────────────────────────
@@ -218,6 +219,9 @@ export const geschaefteApi = {
   create: (data) => api.post('/geschaefte', data),
   update: (id, data) => api.patch(`/geschaefte/${id}`, data),
   delete: (id) => api.delete(`/geschaefte/${id}`),
+  empfaengerVorschlaege: () => api.get('/geschaefte/empfaenger-vorschlaege'),
+  vorschlagEntscheiden: (id, empfaengerId, annehmen) =>
+    api.post(`/geschaefte/${id}/empfaenger-vorschlag`, { empfaenger_id: empfaengerId, annehmen }),
 }
 
 // ── Haushaltsbuch-Einträge (Phase 8) ──────────────────────────────────────────
@@ -232,6 +236,9 @@ export const haushaltsbuchApi = {
   artikelVorschlaege: (geschaeftId) => api.get('/haushaltsbuch/artikel-vorschlaege', { params: { geschaeft_id: geschaeftId } }),
   abgleichKandidaten: (params) => api.get('/haushaltsbuch/abgleich-kandidaten', { params }),
   verknuepfen: (id, buchungId) => api.post(`/haushaltsbuch/${id}/verknuepfen`, null, { params: { buchung_id: buchungId } }),
+  abgleich: () => api.get('/haushaltsbuch/abgleich'),
+  abgleichAusfuehren: (paare) => api.post('/haushaltsbuch/abgleich', { paare }),
+  liste: (params) => api.get('/haushaltsbuch/liste', { params }),
 }
 
 // ── Empfänger ────────────────────────────────────────────────────────────────

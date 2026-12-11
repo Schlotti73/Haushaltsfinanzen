@@ -283,6 +283,14 @@ class Geschaeft(Base):
     )
 
 
+class GeschaeftEmpfaengerAbgelehnt(Base):
+    """Abgelehnter Namensvorschlag Geschäft ↔ Empfänger; kommt nicht wieder."""
+    __tablename__ = "geschaeft_empfaenger_abgelehnt"
+
+    geschaeft_id: Mapped[int] = mapped_column(Integer, ForeignKey("geschaeft.id", ondelete="CASCADE"), primary_key=True)
+    empfaenger_id: Mapped[int] = mapped_column(Integer, ForeignKey("empfaenger.id", ondelete="CASCADE"), primary_key=True)
+
+
 class HaushaltsbuchEintrag(Base):
     """Phase 8: Beleg-/Artikelebene, getrennt von der Geldebene (Buchung)."""
     __tablename__ = "haushaltsbuch_eintrag"
@@ -300,6 +308,9 @@ class HaushaltsbuchEintrag(Base):
     ocr_konfidenz: Mapped[Optional[float]] = mapped_column(Float)
     ocr_hinweis: Mapped[Optional[str]] = mapped_column(Text)
     notiz: Mapped[Optional[str]] = mapped_column(Text)
+    # 'erfasst': im Haushaltsbuch erfasst (mit Platzhalter bis zum Abgleich);
+    # 'buchung': nachträglich aus einer Bank-Buchung angelegt, ohne Platzhalter.
+    herkunft: Mapped[str] = mapped_column(String, nullable=False, default="erfasst", server_default="erfasst")
     erstellt_von: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("benutzer.id", ondelete="SET NULL"))
     erstellt_am: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
 
@@ -556,11 +567,37 @@ class Buchung(Base):
     kontoauszug: Mapped[Optional["Kontoauszug"]] = relationship("Kontoauszug", back_populates="buchungen")
     vertrag: Mapped[Optional["Vertrag"]] = relationship("Vertrag", foreign_keys=[vertrag_id])
 
+    gegenbuchung: Mapped[Optional["Buchung"]] = relationship(
+        "Buchung", remote_side=[id], foreign_keys=[gegenbuchung_id], viewonly=True
+    )
+
     @property
     def hh_abgleich_status(self) -> Optional[str]:
         if self.haushaltsbuch_eintrag:
             return self.haushaltsbuch_eintrag.abgleich_status
         return None
+
+    @property
+    def import_belegt(self) -> bool:
+        """Ein Kontoauszug belegt die Buchung. `import_hash` deckt Importe aus
+        der Zeit vor dem Auszugs-Archiv ab, die keine kontoauszug_id haben."""
+        return bool(self.kontoauszug_id or self.import_hash)
+
+    @property
+    def auszug_dateiname(self) -> Optional[str]:
+        return self.kontoauszug.dateiname if self.kontoauszug else None
+
+    @property
+    def auszug_von(self) -> Optional[str]:
+        return self.kontoauszug.zeitraum_von if self.kontoauszug else None
+
+    @property
+    def auszug_bis(self) -> Optional[str]:
+        return self.kontoauszug.zeitraum_bis if self.kontoauszug else None
+
+    @property
+    def gegenbuchung_konto_id(self) -> Optional[int]:
+        return self.gegenbuchung.konto_id if self.gegenbuchung else None
 
     __table_args__ = (
         CheckConstraint("status IN ('geplant', 'gebucht')", name="ck_buchung_status"),

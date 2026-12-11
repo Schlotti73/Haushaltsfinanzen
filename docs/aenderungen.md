@@ -18,6 +18,56 @@ findet das Skript den Abschnitt nicht.
 Versionen bis v0.6.1 stehen als Releases im archivierten
 [Paket-Repository](https://github.com/Schlotti73/Haushaltsfinanz-Releases/releases).
 
+## v0.7.0 — 2026-12-11
+
+**Kartenkäufe aus dem Haushaltsbuch zählen nicht mehr doppelt.** Ein Einkauf
+mit Karte stand bisher zweimal im Saldo und in der Statistik: einmal als
+Platzhalter aus dem Haushaltsbuch, einmal als Buchung aus dem Kontoauszug. Der
+Knopf „HH" in den Buchungen verknüpfte beide nur, statt den Platzhalter zu
+ersetzen, und „als abgeglichen markieren" änderte nur den Status.
+
+- Neuer Reiter **Haushaltsbuch → Abgleich**: jeder offene Eintrag neben der
+  Bank-Buchung, die am besten passt. Eindeutige Paare sind vorausgewählt, ein
+  Klick gleicht alle ab; der Platzhalter verschwindet dabei.
+- Der Knopf „HH" in den Buchungen gleicht jetzt genauso ab, von beiden Seiten
+  aus. Je Buchung gibt es nur noch ein HHB-Abzeichen.
+- Beim Update werden Altfälle bereinigt: Einträge, die nur als abgeglichen
+  markiert waren, stehen wieder auf „offen" und erscheinen im Abgleich.
+
+**Löschen einer Buchung mit Haushaltsbuch-Eintrag.** Das Löschen schlug bisher
+mit einem Fehler fehl, das Mehrfach-Löschen nahm den Eintrag dagegen
+unbemerkt mit. Jetzt nennt die Rückfrage den Eintrag: Ein Platzhalter nimmt
+ihn samt Fotos mit, eine Bank-Buchung gibt ihn frei – er bekommt wieder einen
+Platzhalter und steht auf „offen".
+
+**Transfers.** Der Transfer-Dialog zeigt die Gegenbuchung mit Konto, Datum und
+Betrag und springt auf Wunsch dorthin; das Abzeichen nennt das Gegenkonto.
+Wird eine Seite gelöscht, ist die andere danach kein Transfer mehr – bisher
+blieb sie markiert und fiel aus der Statistik. Beim Update werden solche
+Waisen bereinigt.
+
+**Haushaltsbuch: Einträge-Liste.** Neuer Reiter *Haushaltsbuch → Einträge*
+mit allen Einträgen, 50 je Seite. Die Suche findet auch Artikel („Milch“),
+dazu Filter nach Geschäft, Kategorie, Bezahlart, Abgleich, Zeitraum und „nur
+mit Foto“; oben stehen Anzahl und Summe. Auf dem Handy als Karten.
+
+**Haushaltsbuch-Eintrag aus einer Buchung anlegen.** Für Einkäufe, die nie im
+Haushaltsbuch erfasst wurden, legt „HH“ an der Bank-Buchung oder „Mehrfach
+bearbeiten → Haushaltsbuch-Einträge anlegen“ den Eintrag nachträglich an –
+direkt an der Bank-Buchung, ohne Platzhalter, Saldo und Statistik bleiben
+gleich. Der neue Statusfilter „Einkauf ohne Haushaltsbuch-Eintrag“ findet die
+Kandidaten.
+
+**Geschäft ↔ Empfänger.** Die Seite *Geschäfte* schlägt für Geschäfte ohne
+Empfänger-Link einen gleichnamigen Empfänger vor; übernehmen oder ablehnen,
+abgelehnte kommen nicht wieder.
+
+**„↓ Import" an allen Buchungen, die ein Kontoauszug belegt.** Bisher fehlte
+das Abzeichen bei Buchungen, die schon vorher da waren und beim Import nur
+bestätigt wurden, etwa geplante Buchungen aus einer Vorlage. Jetzt steht es
+dort mit der Herkunft („↓ Import · aus Vorlage"); der Tooltip nennt den
+Auszug.
+
 ## v0.6.3 — 2026-11-29
 
 **Ändert sich eine wiederkehrende Vorlage, ziehen die geplanten Buchungen mit.**

@@ -9,7 +9,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse, StreamingResponse
 from openpyxl import Workbook
 from openpyxl.styles import Font
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.auth import get_current_user
@@ -20,9 +20,11 @@ from app.models import (
 )
 from app.schemas import (
     BuchungBulkUpdate, BuchungCreate, BuchungFilter, BuchungListOut, BuchungOut,
-    BuchungUpdate,
+    BuchungUpdate, EintraegeAusBuchungen,
     HaushaltsbuchEintragOut,
 )
+from app.services import hhb_deckung
+from app.services.hhb_match import bank_kandidaten
 
 router = APIRouter(prefix="/buchungen", tags=["buchungen"])
 
@@ -30,7 +32,8 @@ router = APIRouter(prefix="/buchungen", tags=["buchungen"])
 def _load_buchung(db: Session, buchung_id: int) -> Buchung:
     b = (
         db.query(Buchung)
-        .options(selectinload(Buchung.positionen), selectinload(Buchung.haushaltsbuch_eintrag))
+        .options(selectinload(Buchung.positionen), selectinload(Buchung.haushaltsbuch_eintrag),
+                 selectinload(Buchung.kontoauszug), selectinload(Buchung.gegenbuchung))
         .filter(Buchung.id == buchung_id)
         .first()
     )
@@ -89,6 +92,34 @@ def _apply_common_filters(q, db, konto_id, kategorie_id, projekt_id, quelle, suc
     return q
 
 
+# Pseudo-Status für den Filter "Einkauf ohne Haushaltsbuch-Eintrag": gebuchte
+# Ausgaben an Empfängern, die mit einem Geschäft verknüpft sind, und die noch
+# keinen Eintrag decken. Gedacht für "Haushaltsbuch-Eintrag anlegen".
+EINKAUF_OHNE_HHB = "einkauf_ohne_hhb"
+
+
+def _einkauf_ohne_hhb_bedingung():
+    geschaeft_empfaenger = select(Geschaeft.empfaenger_id).where(Geschaeft.empfaenger_id.isnot(None))
+    hat_eintrag = select(HaushaltsbuchEintrag.id).where(HaushaltsbuchEintrag.buchung_id == Buchung.id).exists()
+    # Wartet schon ein offener Eintrag mit genau diesem Betrag auf die Buchung,
+    # gehört sie in den Abgleich – ein neuer Eintrag würde den Einkauf doppeln.
+    offener_passt = select(HaushaltsbuchEintrag.id).where(
+        HaushaltsbuchEintrag.abgleich_status == "offen",
+        func.abs(HaushaltsbuchEintrag.betrag_gesamt + Buchung.betrag) < 0.005,
+        HaushaltsbuchEintrag.datum >= func.date(Buchung.datum, "-6 days"),
+        HaushaltsbuchEintrag.datum <= func.date(Buchung.datum, "+1 days"),
+    ).exists()
+    return (
+        Buchung.status == "gebucht",
+        Buchung.betrag < 0,
+        Buchung.quelle != "haushaltsbuch",
+        Buchung.ist_transfer == False,  # noqa: E712
+        Buchung.empfaenger_id.in_(geschaeft_empfaenger),
+        ~hat_eintrag,
+        ~offener_passt,
+    )
+
+
 def _apply_zeitraum_filter(q, status, datum_von, datum_bis, geplant_ab):
     """Status- und Datumsfilter - identisch fuer Liste, Summe und Mehrfachaenderung."""
     if geplant_ab:
@@ -97,7 +128,9 @@ def _apply_zeitraum_filter(q, status, datum_von, datum_bis, geplant_ab):
         if datum_bis:
             geplant_filter = geplant_filter & (Buchung.datum <= datum_bis)
         return q.filter(or_(Buchung.status == 'gebucht', geplant_filter))
-    if status:
+    if status == EINKAUF_OHNE_HHB:
+        q = q.filter(*_einkauf_ohne_hhb_bedingung())
+    elif status:
         q = q.filter(Buchung.status == status)
     if datum_von:
         q = q.filter(Buchung.datum >= datum_von)
@@ -123,7 +156,8 @@ def list_buchungen(
     db: Session = Depends(get_db),
     _=Depends(get_current_user),
 ):
-    q = db.query(Buchung).options(selectinload(Buchung.positionen), selectinload(Buchung.haushaltsbuch_eintrag))
+    q = db.query(Buchung).options(selectinload(Buchung.positionen), selectinload(Buchung.haushaltsbuch_eintrag),
+                 selectinload(Buchung.kontoauszug), selectinload(Buchung.gegenbuchung))
     q = _apply_common_filters(q, db, konto_id, kategorie_id, projekt_id, quelle, suche,
                               nur_diese_kategorie)
 
@@ -420,12 +454,49 @@ def update_buchung(buchung_id: int, body: BuchungUpdate, db: Session = Depends(g
     return _load_buchung(db, buchung_id)
 
 
+@router.post("/loesch-vorschau")
+def loesch_vorschau(ids: list[int] = Body(...), db: Session = Depends(get_db), _=Depends(get_current_user)):
+    """Was beim Löschen dieser Buchungen am Haushaltsbuch und an Transfers hängt.
+
+    Die Rückfrage im Browser nennt das, bevor gelöscht wird: ein Platzhalter
+    nimmt seinen Eintrag samt Fotos mit, eine Bank-Buchung gibt ihn frei.
+    """
+    return hhb_deckung.loesch_vorschau(db, ids)
+
+
+@router.post("/hh-eintraege-anlegen")
+def hh_eintraege_anlegen(body: EintraegeAusBuchungen, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    """Legt zu Bank-Buchungen Haushaltsbuch-Einträge an, die direkt an ihnen
+    hängen (abgeglichen, ohne Platzhalter, ohne Artikel). Einzeln aus dem
+    HH-Dialog oder gesammelt aus "Mehrfach bearbeiten"."""
+    angelegt, fehler = [], []
+    for p in body.paare:
+        b = db.query(Buchung).options(selectinload(Buchung.haushaltsbuch_eintrag)).filter(Buchung.id == p.buchung_id).first()
+        g = db.get(Geschaeft, p.geschaeft_id)
+        if not b or not g:
+            fehler.append({"buchung_id": p.buchung_id, "grund": "Buchung oder Geschäft nicht gefunden"})
+            continue
+        if _offene_eintraege(db, b, nur_exakt=True):
+            fehler.append({"buchung_id": p.buchung_id,
+                           "grund": "Ein offener Haushaltsbuch-Eintrag passt genau – bitte abgleichen statt neu anlegen."})
+            continue
+        try:
+            e = hhb_deckung.eintrag_aus_buchung(db, b, g, user.id)
+            angelegt.append(e.id)
+        except hhb_deckung.DeckungsFehler as ex:
+            fehler.append({"buchung_id": p.buchung_id, "grund": str(ex)})
+    db.commit()
+    return {"angelegt": angelegt, "fehler": fehler}
+
+
 @router.delete("/bulk", status_code=204)
 def delete_buchungen_bulk(ids: list[int] = Body(...), db: Session = Depends(get_db), _=Depends(get_current_user)):
     if not ids:
         return
-    db.query(Buchung).filter(Buchung.id.in_(ids)).delete(synchronize_session=False)
+    buchungen = db.query(Buchung).filter(Buchung.id.in_(ids)).all()
+    weg = hhb_deckung.loesche_buchungen(db, buchungen)
     db.commit()
+    hhb_deckung.raeume_ordner(weg)
 
 
 @router.delete("/{buchung_id}", status_code=204)
@@ -433,8 +504,9 @@ def delete_buchung(buchung_id: int, db: Session = Depends(get_db), _=Depends(get
     buchung = db.get(Buchung, buchung_id)
     if not buchung:
         raise HTTPException(404, "Nicht gefunden")
-    db.delete(buchung)
+    weg = hhb_deckung.loesche_buchungen(db, [buchung])
     db.commit()
+    hhb_deckung.raeume_ordner(weg)
 
 
 # ── 7.3 Transfer-Verknüpfung ─────────────────────────────────────────────────
@@ -535,114 +607,110 @@ def transfer_loesen(buchung_id: int, db: Session = Depends(get_db), _=Depends(ge
     return _load_buchung(db, buchung_id)
 
 
-# ── 7.1 Haushaltsbuch-Verknüpfung ────────────────────────────────────────────
+# ── Haushaltsbuch: Deckung über die Buchungsliste ───────────────────────────
+#
+# Früher koppelte "HH" zwei Buchungen über verknuepft_mit_id und ließ beide
+# stehen – der Einkauf zählte doppelt. Jetzt gilt dieselbe Regel wie im
+# Haushaltsbuch selbst: der Platzhalter wird durch die Bank-Buchung ersetzt
+# (services/hhb_deckung.py).
 
 @router.get("/{buchung_id}/hh-eintrag", response_model=HaushaltsbuchEintragOut)
 def get_hh_eintrag(buchung_id: int, db: Session = Depends(get_db), _=Depends(get_current_user)):
-    """Gibt den HaushaltsbuchEintrag zurück, der zu dieser Buchung gehört (quelle='haushaltsbuch')."""
+    """Der Haushaltsbuch-Eintrag, den diese Buchung deckt (Platzhalter oder Bank-Buchung)."""
     eintrag = db.query(HaushaltsbuchEintrag).filter(HaushaltsbuchEintrag.buchung_id == buchung_id).first()
     if not eintrag:
         raise HTTPException(404, "Kein Haushaltsbuch-Eintrag für diese Buchung")
     return eintrag
 
-
-@router.post("/{buchung_id}/hh-selbst-bestaetigen", response_model=HaushaltsbuchEintragOut)
-def hh_selbst_bestaetigen(buchung_id: int, db: Session = Depends(get_db), _=Depends(get_current_user)):
-    """Markiert den zugehörigen HaushaltsbuchEintrag als 'verknuepft', ohne eine externe Bank-Buchung."""
-    eintrag = db.query(HaushaltsbuchEintrag).filter(HaushaltsbuchEintrag.buchung_id == buchung_id).first()
-    if not eintrag:
-        raise HTTPException(404, "Kein Haushaltsbuch-Eintrag für diese Buchung")
-    if eintrag.abgleich_status == "bar_ohne_konto":
-        raise HTTPException(400, "Bar-Buchungen benötigen keinen Abgleich")
-    eintrag.abgleich_status = "verknuepft"
-    db.commit()
-    return eintrag
 
 @router.get("/{buchung_id}/hh-kandidaten")
-def hh_kandidaten(
-    buchung_id: int,
-    tage_toleranz: int = Query(7, ge=0, le=30),
-    db: Session = Depends(get_db),
-    _=Depends(get_current_user),
-):
-    """Findet passende Gegenbuchungen zur HH-Verknüpfung.
+def hh_kandidaten(buchung_id: int, db: Session = Depends(get_db), _=Depends(get_current_user)):
+    """Die andere Seite für einen Abgleich.
 
-    Richtung:
-      - Ist die Buchung eine Haushaltsbuch-Buchung → suche passende Import-/Manuell-Buchungen.
-      - Sonst (Import, manuell) → suche passende Haushaltsbuch-Buchungen.
+    - Platzhalter eines offenen Eintrags → passende Bank-Buchungen.
+    - Bank-Buchung ohne Eintrag → Platzhalter offener Einträge.
+    Geliefert werden immer Buchungen (die id ist die der anderen Buchung).
     """
     b = db.get(Buchung, buchung_id)
     if not b:
         raise HTTPException(404, "Nicht gefunden")
 
-    # 5 % Betragstoleränz, mindestens 0,50 €
-    tol = max(abs(b.betrag) * 0.05, 0.50)
+    if hhb_deckung.ist_platzhalter(b):
+        e = b.haushaltsbuch_eintrag
+        if e is None or e.abgleich_status != "offen":
+            return []
+        return [_kandidat(k["buchung"], k["exakt"] and k["name"]) for k in bank_kandidaten(db, e)]
 
-    if b.quelle == "haushaltsbuch":
-        # Suche nach passenden Bank-/Import-/Manuell-Buchungen
-        quelle_filter = Buchung.quelle.in_(["import", "manuell"])
-    else:
-        # Suche nach passenden Haushaltsbuch-Buchungen
-        quelle_filter = Buchung.quelle == "haushaltsbuch"
+    if b.haushaltsbuch_eintrag is not None:
+        return []
+    return [_kandidat(e.buchung, abs(e.betrag_gesamt - abs(b.betrag)) < 0.005) for e in _offene_eintraege(db, b)]
 
-    kandidaten = (
-        db.query(Buchung)
+
+def _offene_eintraege(db: Session, b: Buchung, nur_exakt: bool = False) -> list:
+    """Offene Einträge (auf Platzhalter), die zu dieser Bank-Buchung passen könnten."""
+    tol = 0.005 if nur_exakt else max(abs(b.betrag) * 0.05, 0.50)
+    return (
+        db.query(HaushaltsbuchEintrag)
+        .join(Buchung, Buchung.id == HaushaltsbuchEintrag.buchung_id)
         .filter(
-            Buchung.id != buchung_id,
-            quelle_filter,
-            Buchung.betrag.between(b.betrag - tol, b.betrag + tol),
-            Buchung.datum.between(
-                _tag_offset(b.datum, -tage_toleranz),
-                _tag_offset(b.datum, +tage_toleranz),
-            ),
-            Buchung.verknuepft_mit_id.is_(None),
+            HaushaltsbuchEintrag.abgleich_status == "offen",
+            Buchung.quelle == "haushaltsbuch",
+            HaushaltsbuchEintrag.betrag_gesamt.between(abs(b.betrag) - tol, abs(b.betrag) + tol),
+            HaushaltsbuchEintrag.datum.between(_tag_offset(b.datum, -6), _tag_offset(b.datum, 1)),
         )
-        .order_by(Buchung.datum)
+        .order_by(HaushaltsbuchEintrag.datum.desc())
         .limit(10)
         .all()
     )
-    return [{"id": k.id, "datum": k.datum, "betrag": k.betrag, "empfaenger": k.empfaenger} for k in kandidaten]
 
 
-@router.post("/{buchung_id}/hh-verknuepfen", response_model=BuchungOut)
+def _kandidat(k: Buchung, gut: bool) -> dict:
+    return {"id": k.id, "datum": k.datum, "betrag": k.betrag, "empfaenger": k.empfaenger,
+            "konto_id": k.konto_id, "passend": gut}
+
+
+@router.post("/{buchung_id}/hh-verknuepfen")
 def hh_verknuepfen(
     buchung_id: int,
-    hh_id: int = Query(...),
+    hh_id: int = Query(..., description="Die andere Buchung des Paars"),
     db: Session = Depends(get_db),
     _=Depends(get_current_user),
 ):
-    b = _load_buchung(db, buchung_id)
-    hh = db.get(Buchung, hh_id)
-    if not hh:
-        raise HTTPException(404, "Haushaltsbuch-Buchung nicht gefunden")
+    """Gleicht ab: der Eintrag wandert auf die Bank-Buchung, der Platzhalter geht.
 
-    b.verknuepft_mit_id = hh_id
-    b.verknuepfung_typ = "haushaltsbuch"
-    hh.verknuepft_mit_id = buchung_id
-    hh.verknuepfung_typ = "kontoauszug"
-    # HaushaltsbuchEintrag auf "verknuepft" setzen, falls vorhanden
-    if hh.haushaltsbuch_eintrag:
-        hh.haushaltsbuch_eintrag.abgleich_status = "verknuepft"
+    Welche der beiden Buchungen der Platzhalter ist, ist egal – der Dialog
+    kann von beiden Seiten aus geöffnet werden. Antwort: die verbleibende
+    Bank-Buchung und die id des gelöschten Platzhalters.
+    """
+    a, c = db.get(Buchung, buchung_id), db.get(Buchung, hh_id)
+    if not a or not c:
+        raise HTTPException(404, "Buchung nicht gefunden")
+    platzhalter, bank = (a, c) if hhb_deckung.ist_platzhalter(a) else (c, a)
+    eintrag = platzhalter.haushaltsbuch_eintrag
+    if not hhb_deckung.ist_platzhalter(platzhalter) or eintrag is None:
+        raise HTTPException(400, "Eine der beiden Buchungen muss ein offener Haushaltsbuch-Eintrag sein")
+    try:
+        geloescht = hhb_deckung.ersetze_platzhalter(db, eintrag, bank)
+    except hhb_deckung.DeckungsFehler as fehler:
+        raise HTTPException(400, str(fehler))
     db.commit()
-    return _load_buchung(db, buchung_id)
+    return {"buchung": BuchungOut.model_validate(_load_buchung(db, bank.id)), "geloescht_id": geloescht}
 
 
-@router.post("/{buchung_id}/hh-loesen", response_model=BuchungOut)
+@router.post("/{buchung_id}/hh-loesen")
 def hh_loesen(buchung_id: int, db: Session = Depends(get_db), _=Depends(get_current_user)):
+    """Gibt den Eintrag von dieser Bank-Buchung frei: er bekommt einen neuen
+    Platzhalter und steht wieder auf offen. Antwort: beide Buchungen."""
     b = _load_buchung(db, buchung_id)
-    if b.verknuepft_mit_id:
-        andere = db.get(Buchung, b.verknuepft_mit_id)
-        if andere:
-            andere.verknuepft_mit_id = None
-            andere.verknuepfung_typ = None
-            # HaushaltsbuchEintrag-Status zurücksetzen
-            if andere.haushaltsbuch_eintrag:
-                ehe = andere.haushaltsbuch_eintrag
-                ehe.abgleich_status = "bar_ohne_konto" if ehe.bezahlart == "bar" else "offen"
-    b.verknuepft_mit_id = None
-    b.verknuepfung_typ = None
+    e = b.haushaltsbuch_eintrag
+    if e is None or hhb_deckung.ist_platzhalter(b):
+        raise HTTPException(400, "Diese Buchung deckt keinen abgeglichenen Haushaltsbuch-Eintrag")
+    platzhalter = hhb_deckung.gib_frei(db, e)
     db.commit()
-    return _load_buchung(db, buchung_id)
+    return {
+        "buchung": BuchungOut.model_validate(_load_buchung(db, buchung_id)),
+        "platzhalter": BuchungOut.model_validate(_load_buchung(db, platzhalter.id)),
+    }
 
 
 def _tag_offset(datum_iso: str, tage: int) -> str:

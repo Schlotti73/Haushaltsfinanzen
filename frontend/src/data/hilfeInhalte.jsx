@@ -86,6 +86,52 @@ function Haushaltsbuch() {
         Die App zeigt zusätzlich eine kurze Qualitäts-Info und einen Link zum verarbeiteten
         Vorschaubild, damit du prüfen kannst, ob die Erkennung sauber war.
       </p>
+      <p>
+        <span className="font-medium">Abgleich mit dem Kontoauszug:</span> Jeder Einkauf steht genau
+        einmal in den Buchungen. Bis der Kontoauszug da ist, legt das Haushaltsbuch dafür eine
+        Platzhalter-Buchung an. Bei Karten- und Kontozahlung kommt die echte Bank-Buchung später
+        mit dem Import – dann muss der Platzhalter weichen, sonst zählt der Einkauf doppelt im Saldo
+        und in der Statistik.
+      </p>
+      <HilfeFlow>
+        <HilfeKasten titel="Eintrag" wert="mit Platzhalter (offen)" />
+        <HilfeSchritt label="Import" titel="Bank-Buchung" wert="kommt dazu" />
+        <HilfeSchritt label="Abgleich" titel="Eintrag" wert="an der Bank-Buchung" ton="gruen" />
+      </HilfeFlow>
+      <p>
+        Der Reiter <span className="font-medium">Abgleich</span> zeigt jeden offenen Eintrag neben der
+        Bank-Buchung, die am besten passt. Vorausgewählt sind nur eindeutige Paare: gleicher Betrag,
+        die Bank-Buchung 1 Tag vor bis 6 Tage nach dem Einkauf, das Geschäft passt zum Empfänger, und
+        es gibt keinen zweiten Kandidaten. Alles andere – mehrdeutig, Betrag abweichend, Geschäft
+        unklar – prüfst du selbst und hakst es einzeln an. Barzahlungen haben keine Bank-Buchung und
+        erscheinen dort nicht.
+      </p>
+      <p>
+        Löschst du in den Buchungen eine Bank-Buchung, an der ein Eintrag hängt, bleibt der Eintrag
+        erhalten: Er bekommt wieder einen Platzhalter und steht auf „offen". Löschst du dagegen den
+        Platzhalter selbst, geht der Eintrag mit – samt Artikeln und Fotos. Die Rückfrage nennt
+        vorher, welche Einträge betroffen sind.
+      </p>
+      <p>
+        <span className="font-medium">Eintrag aus einer Buchung anlegen:</span> Für Einkäufe, die
+        du nie im Haushaltsbuch erfasst hast, legst du den Eintrag nachträglich an – einzeln über
+        „HH“ an der Bank-Buchung oder für viele auf einmal über „Mehrfach bearbeiten“ in den
+        Buchungen. Der Statusfilter „Einkauf ohne Haushaltsbuch-Eintrag“ findet die Kandidaten:
+        Ausgaben an Empfängern, die mit einem Geschäft verknüpft sind. Ein so angelegter Eintrag
+        hängt gleich an der Bank-Buchung und gilt als abgeglichen; es entsteht kein Platzhalter,
+        Saldo und Statistik bleiben gleich. Er trägt das Datum der Bank-Buchung und noch keine
+        Artikel – beides kannst du nachtragen. Wartet schon ein offener Eintrag mit genau diesem
+        Betrag auf die Buchung, fehlt sie im Filter, und das Anlegen verweist auf den Abgleich:
+        sonst stünde der Einkauf zweimal im Haushaltsbuch.
+      </p>
+      <p>
+        Der Reiter <span className="font-medium">Einträge</span> listet alles, was im Haushaltsbuch
+        steht, 50 je Seite, die neuesten zuerst. Die Suche greift auch auf Artikelnamen – „Milch“
+        findet jeden Einkauf mit Milch und zeigt den Artikel markiert an. Der Kategorie-Filter
+        trifft einen Eintrag, wenn ein Artikel in der Kategorie liegt oder der nicht aufgeteilte Rest,
+        der auf die Standard-Kategorie des Geschäfts fällt. Oben stehen Anzahl und Summe der
+        gefilterten Einträge; die Filter bleiben beim Blättern stehen.
+      </p>
     </>
   )
 }
@@ -110,6 +156,12 @@ function EmpfaengerLink() {
         <span className="font-medium text-gray-700">Wann setzen?</span> Bei Läden mit eigenem
         Bank-Gegenkonto – also allem, was per Karte oder Lastschrift direkt abgebucht wird.
         Ohne Link matcht der Abgleich nur über Namensähnlichkeit.
+      </p>
+      <p>
+        <span className="font-medium text-gray-700">Vorschläge:</span> Gibt es einen Empfänger, dessen
+        Name den Geschäftsnamen enthält, schlägt die Seite „Geschäfte“ die Verknüpfung oben vor.
+        Verknüpft wird erst, wenn du übernimmst; „Passt nicht“ merkt sich die Ablehnung, der
+        Vorschlag kommt nicht wieder.
       </p>
 
       <div className="border-t pt-2.5 space-y-1.5">
@@ -621,7 +673,10 @@ function Buchungen() {
         verknüpfst zwei vorhandene Buchungen oder lässt die Gegenbuchung direkt anlegen. Beide
         Buchungen gelten danach als Transfer und bleiben aus Statistik und Hochrechnung heraus –
         sonst würde ein Übertrag aufs Sparkonto als Ausgabe <em>und</em> Einnahme erscheinen und die
-        Auswertung verfälschen. „Verknüpfung lösen" nimmt die Markierung an beiden Seiten zurück.
+        Auswertung verfälschen. Das Abzeichen nennt das Konto der Gegenseite; der Dialog zeigt die
+        Gegenbuchung mit Datum und Betrag und springt auf Wunsch dorthin. „Verknüpfung lösen" nimmt
+        die Markierung an beiden Seiten zurück – ebenso das Löschen einer der beiden Buchungen: die
+        andere bleibt stehen und ist danach kein Transfer mehr.
       </p>
       <HilfeFlow>
         <HilfeVerzweigung
@@ -632,6 +687,18 @@ function Buchungen() {
           ]}
         />
       </HilfeFlow>
+      <p>
+        <span className="font-medium">↓ Import</span> heißt: ein Kontoauszug belegt diese Buchung.
+        Das gilt auch für Buchungen, die vorher schon da waren und beim Import nur bestätigt wurden –
+        dann steht klein dabei, woher sie stammen, etwa „aus Vorlage" für eine geplante Buchung einer
+        wiederkehrenden Zahlung. Mit der Maus über dem Abzeichen siehst du, welcher Auszug es war.
+      </p>
+      <p>
+        <span className="font-medium">HHB</span> zeigt den Stand im Haushaltsbuch, je Buchung genau ein
+        Abzeichen: „✓" an der Bank-Buchung, die einen Einkauf deckt, „offen" am Platzhalter, der noch
+        auf seine Bank-Buchung wartet, „bar" bei Barzahlung. Ein Klick öffnet den Abgleich
+        (siehe „Haushaltsbuch").
+      </p>
       <p>
         Bei importierten Buchungen bleibt der <span className="font-medium">Bankrohtext</span> an der
         Buchung erhalten und steht in der blauen Box im Bearbeiten-Dialog. Von dort legst du mit

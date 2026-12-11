@@ -183,6 +183,25 @@ Match-Kriterien: **Betrag** (exakt → ±Toleranz), **Datum** (±N Tage),
 
 Ersetzt die generische `verknuepft_mit_id`-Logik aus 7.1 durch eine typisierte FK.
 
+**Stand UI-Korrekturen, Paket 1 (Dezember 2026):** Der alte 7.1-Weg über
+`buchungen.verknuepft_mit_id` war im Buchungen-Dialog noch aktiv und ließ
+Platzhalter und Bank-Buchung beide stehen (doppelte Zählung); „selbst
+bestätigen" setzte den Status auf verknüpft, ohne den Platzhalter zu ersetzen.
+Beides ist entfernt, alle Wege laufen über `services/hhb_deckung.py`, die
+Migration `c15e6f7a8b91` hat die Altfälle bereinigt. Die FK
+`haushaltsbuch_eintrag.buchung_id` steht in der Datenbank auf `ON DELETE
+CASCADE` (nicht RESTRICT wie oben geplant) – deshalb dürfen Buchungen nur über
+`hhb_deckung.loesche_buchungen` gelöscht werden: ein Platzhalter nimmt seinen
+Eintrag mit, eine Bank-Buchung gibt ihn mit neuem Platzhalter frei. Der
+Haushaltsbuch-Reiter „Abgleich" zeigt alle offenen Einträge neben ihrer besten
+Bank-Buchung.
+
+**Paket 2:** `haushaltsbuch_eintrag.herkunft` (`erfasst` | `buchung`) markiert
+Einträge, die nachträglich aus einer Bank-Buchung angelegt wurden – sie hängen
+von Anfang an an der Bank-Buchung (`verknuepft`), ohne Platzhalter.
+`geschaeft_empfaenger_abgelehnt (geschaeft_id, empfaenger_id)` merkt sich
+verworfene Namensvorschläge Geschäft ↔ Empfänger (Migration `d26f7a8b9c02`).
+
 ## OCR (Anf. 4 – Entscheidung: Tesseract lokal)
 
 `pytesseract` + Tesseract-Binary auf dem Windows-Server (kostenlos, bleibt im

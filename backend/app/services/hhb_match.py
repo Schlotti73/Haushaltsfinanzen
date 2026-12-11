@@ -102,3 +102,117 @@ def finde_kandidaten(
         elif _name_in_verwendungszweck(geschaeft_name, verwendungszweck):
             treffer.append(e)
     return treffer[:limit]
+
+
+# ── Abgleich-Ansicht: bester Bank-Kandidat je offenem Eintrag ───────────────
+
+# Bank-Buchung 1 Tag vor bis 6 Tage nach dem Einkauf: Kartenzahlungen werden
+# erst Tage später gebucht, ein Vortag deckt Belege nach Mitternacht ab.
+ABGLEICH_TAGE_VOR = 1
+ABGLEICH_TAGE_NACH = 6
+
+
+def _betrag_toleranz(betrag: float) -> float:
+    return max(abs(betrag) * 0.05, 0.50)
+
+
+def _name_passt(eintrag: HaushaltsbuchEintrag, b) -> bool:
+    g = eintrag.geschaeft
+    if g is None:
+        return False
+    if g.empfaenger_id and b.empfaenger_id == g.empfaenger_id:
+        return True
+    return (
+        _name_matcht(g.name, b.empfaenger)
+        or _name_matcht(g.name, b.import_empfaenger)
+        or _name_in_verwendungszweck(g.name, b.import_verwendungszweck or b.verwendungszweck)
+    )
+
+
+def bank_kandidaten(db: Session, eintrag: HaushaltsbuchEintrag, limit: int = 10) -> list[dict]:
+    """Bank-Buchungen, die einen Eintrag decken könnten, beste zuerst.
+
+    Jede mit `exakt` (Betrag auf den Cent), `name` (Geschäft passt zum
+    Empfänger) und dem Abstand in Tagen.
+    """
+    from app.models import Buchung  # vermeidet Import-Kreis über models
+
+    tol = _betrag_toleranz(eintrag.betrag_gesamt)
+    kandidaten = (
+        db.query(Buchung)
+        .outerjoin(HaushaltsbuchEintrag, HaushaltsbuchEintrag.buchung_id == Buchung.id)
+        .filter(
+            HaushaltsbuchEintrag.id.is_(None),
+            Buchung.quelle != "haushaltsbuch",
+            Buchung.ist_transfer.is_(False),
+            Buchung.betrag.between(-eintrag.betrag_gesamt - tol, -eintrag.betrag_gesamt + tol),
+            Buchung.datum.between(
+                _tag_offset(eintrag.datum, -ABGLEICH_TAGE_VOR),
+                _tag_offset(eintrag.datum, ABGLEICH_TAGE_NACH),
+            ),
+        )
+        .all()
+    )
+    tag0 = date.fromisoformat(eintrag.datum)
+    aus = []
+    for b in kandidaten:
+        abstand = (date.fromisoformat(b.datum) - tag0).days
+        aus.append({
+            "buchung": b,
+            "exakt": abs(abs(b.betrag) - eintrag.betrag_gesamt) < 0.005,
+            "name": _name_passt(eintrag, b),
+            "abstand": abstand,
+            "gleiches_konto": bool(eintrag.konto_id) and b.konto_id == eintrag.konto_id,
+        })
+    aus.sort(key=lambda k: (not (k["exakt"] and k["name"]), not k["exakt"], not k["name"],
+                            not k["gleiches_konto"], abs(k["abstand"])))
+    return aus[:limit]
+
+
+def abgleich_liste(db: Session) -> list[dict]:
+    """Alle offenen Einträge mit ihrem besten Bank-Kandidaten und der Passung.
+
+    Passung:
+      eindeutig         – genau eine Bank-Buchung mit gleichem Betrag und passendem
+                          Geschäft, und sie ist für keinen anderen Eintrag die beste
+      mehrdeutig        – mehrere solche, oder zwei Einträge wollen dieselbe
+      name_abweichend   – Betrag und Datum passen, das Geschäft nicht erkennbar
+      betrag_abweichend – Geschäft passt, Betrag nur ungefähr
+      kein_treffer      – nichts im Zeitfenster
+    """
+    eintraege = (
+        db.query(HaushaltsbuchEintrag)
+        .options(selectinload(HaushaltsbuchEintrag.geschaeft),
+                 selectinload(HaushaltsbuchEintrag.positionen),
+                 selectinload(HaushaltsbuchEintrag.belege))
+        .filter(HaushaltsbuchEintrag.abgleich_status == "offen")
+        .order_by(HaushaltsbuchEintrag.datum.desc(), HaushaltsbuchEintrag.id.desc())
+        .all()
+    )
+    zeilen = []
+    for e in eintraege:
+        kand = bank_kandidaten(db, e)
+        voll = [k for k in kand if k["exakt"] and k["name"]]
+        if len(voll) == 1:
+            passung, bester = "eindeutig", voll[0]
+        elif len(voll) > 1:
+            passung, bester = "mehrdeutig", voll[0]
+        elif any(k["exakt"] for k in kand):
+            passung, bester = "name_abweichend", next(k for k in kand if k["exakt"])
+        elif any(k["name"] for k in kand):
+            passung, bester = "betrag_abweichend", next(k for k in kand if k["name"])
+        else:
+            passung, bester = "kein_treffer", None
+        zeilen.append({"eintrag": e, "passung": passung, "bester": bester,
+                       "anzahl": len(voll) or len(kand)})
+
+    # Dieselbe Bank-Buchung darf nicht zwei Einträge "eindeutig" decken.
+    gezaehlt: dict[int, int] = {}
+    for z in zeilen:
+        if z["bester"]:
+            bid = z["bester"]["buchung"].id
+            gezaehlt[bid] = gezaehlt.get(bid, 0) + 1
+    for z in zeilen:
+        if z["passung"] == "eindeutig" and gezaehlt[z["bester"]["buchung"].id] > 1:
+            z["passung"] = "mehrdeutig"
+    return zeilen

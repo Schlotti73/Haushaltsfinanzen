@@ -18,6 +18,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.auth import get_current_user
@@ -28,10 +29,12 @@ from app.models import (
     HaushaltsbuchPosition, Kategorie,
 )
 from app.schemas import (
+    AbgleichAuswahl, AbgleichZeile, HaushaltsbuchListeOut, HaushaltsbuchListeZeile,
     HaushaltsbuchEintragCreate, HaushaltsbuchEintragOut, HaushaltsbuchEintragUpdate,
     HaushaltsbuchOcrVorschau, HaushaltsbuchPositionCreate,
 )
-from app.services.hhb_match import finde_kandidaten
+from app.services import hhb_deckung
+from app.services.hhb_match import abgleich_liste, finde_kandidaten
 from app.services.ocr.preprocess import verbessere_und_lies
 from app.services.ocr.parser import parse_kassenzettel
 from app.services.ocr.dispatcher import waehle_muster, baue_profil, kategorie_map
@@ -192,6 +195,92 @@ def list_eintraege(
     return q.order_by(HaushaltsbuchEintrag.datum.desc(), HaushaltsbuchEintrag.id.desc()).limit(limit).all()
 
 
+def _kategorie_teilbaum(db: Session, kategorie_id: int) -> list[int]:
+    kinder: dict[int, list[int]] = {}
+    for kid, eltern in db.query(Kategorie.id, Kategorie.uebergeordnet_id).all():
+        if eltern is not None:
+            kinder.setdefault(eltern, []).append(kid)
+    ids, offen = [kategorie_id], [kategorie_id]
+    while offen:
+        ebene = kinder.get(offen.pop(), [])
+        ids.extend(ebene)
+        offen.extend(ebene)
+    return ids
+
+
+@router.get("/liste", response_model=HaushaltsbuchListeOut)
+def liste(
+    suche: Optional[str] = None,
+    geschaeft_id: Optional[int] = None,
+    kategorie_id: Optional[int] = None,
+    bezahlart: Optional[str] = None,
+    abgleich_status: Optional[str] = None,
+    datum_von: Optional[str] = None,
+    datum_bis: Optional[str] = None,
+    nur_mit_foto: bool = False,
+    seite: int = Query(1, ge=1),
+    pro_seite: int = Query(50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    _=Depends(get_current_user),
+):
+    """Eintragsliste mit Suche (auch in Artikelnamen), Filtern und Seiten.
+
+    Kategorie trifft, wenn ein Artikel in ihr (oder darunter) liegt oder der
+    nicht aufgeteilte Rest, der auf die Standard-Kategorie des Geschäfts fällt.
+    """
+    E, P = HaushaltsbuchEintrag, HaushaltsbuchPosition
+    bed = []
+    if geschaeft_id is not None:
+        bed.append(E.geschaeft_id == geschaeft_id)
+    if bezahlart:
+        bed.append(E.bezahlart == bezahlart)
+    if abgleich_status:
+        bed.append(E.abgleich_status == abgleich_status)
+    if datum_von:
+        bed.append(E.datum >= datum_von)
+    if datum_bis:
+        bed.append(E.datum <= datum_bis)
+    if nur_mit_foto:
+        bed.append(select(Beleg.id).where(Beleg.eintrag_id == E.id).exists())
+    like = f"%{suche.strip()}%" if suche and suche.strip() else None
+    if like:
+        bed.append(or_(
+            E.geschaeft.has(Geschaeft.name.ilike(like)),
+            E.notiz.ilike(like),
+            select(P.id).where(P.eintrag_id == E.id, P.bezeichnung.ilike(like)).exists(),
+        ))
+    if kategorie_id is not None:
+        ids = _kategorie_teilbaum(db, kategorie_id)
+        aufgeteilt = (
+            select(func.coalesce(func.sum(P.gesamtpreis), 0)).where(P.eintrag_id == E.id).scalar_subquery()
+        )
+        bed.append(or_(
+            select(P.id).where(P.eintrag_id == E.id, P.kategorie_id.in_(ids)).exists(),
+            E.geschaeft.has(Geschaeft.standard_kategorie_id.in_(ids)) & (E.betrag_gesamt - aufgeteilt > 0.005),
+        ))
+
+    gesamt = db.query(func.count(E.id)).filter(*bed).scalar() or 0
+    summe = round(db.query(func.sum(E.betrag_gesamt)).filter(*bed).scalar() or 0.0, 2)
+    eintraege = (
+        db.query(E).filter(*bed)
+        .options(selectinload(E.positionen), selectinload(E.geschaeft), selectinload(E.belege))
+        .order_by(E.datum.desc(), E.id.desc())
+        .offset((seite - 1) * pro_seite).limit(pro_seite).all()
+    )
+    nadel = suche.strip().lower() if like else None
+    items = [
+        HaushaltsbuchListeZeile(
+            id=e.id, datum=e.datum, geschaeft_id=e.geschaeft_id,
+            geschaeft=e.geschaeft.name if e.geschaeft else None,
+            betrag_gesamt=e.betrag_gesamt, bezahlart=e.bezahlart, abgleich_status=e.abgleich_status,
+            herkunft=e.herkunft, positionen=len(e.positionen), fotos=len(e.belege), notiz=e.notiz,
+            treffer=next((p.bezeichnung for p in e.positionen if nadel and nadel in p.bezeichnung.lower()), None),
+        )
+        for e in eintraege
+    ]
+    return HaushaltsbuchListeOut(gesamt=gesamt, summe=summe, seite=seite, pro_seite=pro_seite, items=items)
+
+
 @router.get("/abgleich-kandidaten", response_model=list[HaushaltsbuchEintragOut])
 def abgleich_kandidaten(
     datum: str,
@@ -209,6 +298,52 @@ def abgleich_kandidaten(
         db, datum=datum, betrag=betrag, empfaenger_text=empfaenger_text, empfaenger_id=empfaenger_id,
         verwendungszweck=verwendungszweck, tage_toleranz=tage_toleranz,
     )
+
+
+@router.get("/abgleich", response_model=list[AbgleichZeile])
+def abgleich(db: Session = Depends(get_db), _=Depends(get_current_user)):
+    """Alle offenen Einträge mit dem besten Bank-Kandidaten und der Passung.
+
+    Solange ein offener Eintrag neben seiner Bank-Buchung steht, zählt der
+    Einkauf doppelt. Diese Liste ist der Ort, an dem das abgeräumt wird.
+    """
+    aus = []
+    for z in abgleich_liste(db):
+        e, k = z["eintrag"], z["bester"]
+        aus.append(AbgleichZeile(
+            eintrag_id=e.id, datum=e.datum, betrag=e.betrag_gesamt, bezahlart=e.bezahlart,
+            geschaeft=e.geschaeft.name if e.geschaeft else None,
+            positionen=len(e.positionen), fotos=len(e.belege), notiz=e.notiz,
+            passung=z["passung"], anzahl=z["anzahl"],
+            buchung_id=k["buchung"].id if k else None,
+            buchung_datum=k["buchung"].datum if k else None,
+            buchung_betrag=k["buchung"].betrag if k else None,
+            buchung_empfaenger=(k["buchung"].import_empfaenger or k["buchung"].empfaenger) if k else None,
+            buchung_konto_id=k["buchung"].konto_id if k else None,
+            abstand_tage=k["abstand"] if k else None,
+        ))
+    return aus
+
+
+@router.post("/abgleich")
+def abgleich_ausfuehren(body: AbgleichAuswahl, db: Session = Depends(get_db), _=Depends(get_current_user)):
+    """Gleicht die angehakten Paare ab. Ein Paar, das inzwischen nicht mehr
+    passt (Eintrag nicht offen, Buchung schon vergeben), wird übersprungen und
+    gemeldet – die anderen werden trotzdem übernommen."""
+    erledigt, fehler = 0, []
+    for paar in body.paare:
+        eintrag = db.get(HaushaltsbuchEintrag, paar.eintrag_id)
+        bank = db.get(Buchung, paar.buchung_id)
+        if not eintrag or not bank:
+            fehler.append(f"Eintrag {paar.eintrag_id}: nicht gefunden")
+            continue
+        try:
+            hhb_deckung.ersetze_platzhalter(db, eintrag, bank)
+            erledigt += 1
+        except hhb_deckung.DeckungsFehler as f:
+            fehler.append(f"Eintrag {paar.eintrag_id}: {f}")
+    db.commit()
+    return {"abgeglichen": erledigt, "fehler": fehler}
 
 
 @router.get("/artikel-vorschlaege", response_model=list[str])
@@ -431,22 +566,12 @@ def verknuepfen(eintrag_id: int, buchung_id: int, db: Session = Depends(get_db),
     eintrag = db.get(HaushaltsbuchEintrag, eintrag_id)
     if not eintrag:
         raise HTTPException(404, "Eintrag nicht gefunden")
-    if eintrag.abgleich_status != "offen":
-        raise HTTPException(400, "Nur offene Einträge können verknüpft werden")
-
     neue_buchung = db.get(Buchung, buchung_id)
     if not neue_buchung:
         raise HTTPException(404, "Buchung nicht gefunden")
-    if neue_buchung.haushaltsbuch_eintrag is not None:
-        raise HTTPException(400, "Diese Buchung ist bereits mit einem Haushaltsbuch-Eintrag verknüpft")
-
-    alte_buchung = db.get(Buchung, eintrag.buchung_id)
-
-    eintrag.buchung_id = neue_buchung.id
-    eintrag.abgleich_status = "verknuepft"
-    db.flush()
-
-    if alte_buchung and alte_buchung.quelle == "haushaltsbuch":
-        db.delete(alte_buchung)
+    try:
+        hhb_deckung.ersetze_platzhalter(db, eintrag, neue_buchung)
+    except hhb_deckung.DeckungsFehler as fehler:
+        raise HTTPException(400, str(fehler))
     db.commit()
     return _load_eintrag(db, eintrag_id)

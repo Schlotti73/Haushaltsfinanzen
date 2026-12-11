@@ -6,6 +6,8 @@ import KategorieSelect from '../components/KategorieSelect'
 import CurrencyInput from '../components/CurrencyInput'
 import Modal from '../components/Modal'
 import { PencilIcon } from '../components/icons'
+import HhbAbgleich from '../components/HhbAbgleich'
+import HhbEintraege from '../components/HhbEintraege'
 import {
   DndContext, closestCenter, PointerSensor, useSensor, useSensors,
 } from '@dnd-kit/core'
@@ -145,6 +147,13 @@ const STATUS_BADGE = {
 }
 
 export default function Haushaltsbuch() {
+  // Reiter: Erfassen (Formular + letzte Einträge), Einträge (Liste mit Suche
+  // und Filtern, components/HhbEintraege.jsx) und Abgleich (offene
+  // Einträge gegen Bank-Buchungen, siehe components/HhbAbgleich.jsx).
+  const [bereich, setBereich] = useState('erfassen')
+  const [offenAnzahl, setOffenAnzahl] = useState(0)
+  const ladeOffen = () => haushaltsbuchApi.abgleich().then(r => setOffenAnzahl(r.data.length)).catch(() => {})
+  useEffect(() => { ladeOffen() }, [])
   const { openHilfe } = useHilfe()
   const { confirm, dialog } = useConfirm()
   const [konten, setKonten] = useState([])
@@ -487,7 +496,35 @@ export default function Haushaltsbuch() {
 
   return (
     <div className="p-3 sm:p-6 max-w-full sm:max-w-2xl lg:max-w-5xl xl:max-w-7xl mx-auto">
-      <h1 className="text-xl font-bold text-gray-900 mb-4">Haushaltsbuch</h1>
+      <h1 className="text-xl font-bold text-gray-900 mb-3">Haushaltsbuch</h1>
+      <div role="tablist" aria-label="Bereiche" className="flex gap-1 border-b border-gray-200 mb-4">
+        {[['erfassen', 'Erfassen'], ['eintraege', 'Einträge'], ['abgleich', 'Abgleich']].map(([id, text]) => (
+          <button key={id} type="button" role="tab" aria-selected={bereich === id}
+            onClick={() => setBereich(id)}
+            className={`min-h-[40px] px-4 -mb-px border-b-2 text-sm ${bereich === id ? 'border-blue-600 text-blue-700 font-semibold' : 'border-transparent text-gray-600 hover:text-gray-900'}`}>
+            {text}
+            {id === 'abgleich' && offenAnzahl > 0 && (
+              <span className="ml-1.5 rounded-full bg-orange-100 px-2 py-0.5 text-xs text-orange-800">{offenAnzahl}</span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {bereich === 'abgleich' ? (
+        <HhbAbgleich konten={konten} onGeaendert={() => { ladeOffen(); haushaltsbuchApi.list({ limit: 20 }).then(r => setLetzte(r.data)) }} />
+      ) : (
+      <>
+      {bereich === 'eintraege' && (
+        <HhbEintraege
+          geschaefte={geschaefte}
+          kategorien={kategorien}
+          neuLaden={letzte}
+          onFotos={oeffneGalerie}
+          onBearbeiten={(id) => haushaltsbuchApi.get(id).then(r => { setBereich('erfassen'); startEdit(r.data) })}
+        />
+      )}
+      {bereich === 'erfassen' && (
+      <>
       <p className="text-sm text-gray-500 mb-4">Einkäufe erfassen – mit Geschäft, Artikeln und Kassenzettel-Foto.</p>
 
       <div className="card p-3 sm:p-5 mb-6">
@@ -949,6 +986,8 @@ export default function Haushaltsbuch() {
           </div>
         </div>
       )}
+      </>
+      )}
 
       {dialog}
 
@@ -1181,6 +1220,8 @@ export default function Haushaltsbuch() {
             ×
           </button>
         </div>
+      )}
+      </>
       )}
     </div>
   )

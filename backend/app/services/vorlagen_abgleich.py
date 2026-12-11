@@ -30,6 +30,7 @@ from dateutil.relativedelta import relativedelta
 from sqlalchemy.orm import Session
 
 from app.models import Buchung, WiederkehrendeBuchung
+from app.services import hhb_deckung
 
 # Was mitgezogen werden darf. "termin" steht für das Paar aus `datum` und
 # `wiederkehrend_termin` – die beiden auseinanderlaufen zu lassen wäre genau
@@ -142,8 +143,8 @@ def _haengt_dran(b: Buchung) -> Optional[str]:
         teile.append("eine Notiz")
     if b.geplante_ausgabe_id:
         teile.append("ein Projektposten")
-    if b.verknuepft_mit_id:
-        teile.append("eine Haushaltsbuch-Verknüpfung")
+    if b.haushaltsbuch_eintrag is not None:
+        teile.append("ein Haushaltsbuch-Eintrag")
     return " und ".join(teile) if teile else None
 
 
@@ -344,7 +345,9 @@ def anwenden(
         if b is None:
             uebersprungen += 1
             continue
-        db.delete(b)
+        # Über die Deckungsregel: ein Haushaltsbuch-Eintrag an der Buchung
+        # bekommt einen Platzhalter, ein Transfer-Partner wird bereinigt.
+        hhb_deckung.loesche_buchungen(db, [b])
         geloescht += 1
 
     # Erst nach Ändern und Löschen anlegen: sonst sieht die Dublettenprüfung

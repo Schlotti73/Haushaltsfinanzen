@@ -15,9 +15,22 @@ export default function Geschaefte() {
   const [nurAktiv, setNurAktiv] = useState(true)
   const [suche, setSuche] = useState('')
   const [form, setForm] = useState(null)
+  const [vorschlaege, setVorschlaege] = useState([])
+  const [meldung, setMeldung] = useState('')
 
   const load = () => {
     geschaefteApi.list({ nur_aktiv: nurAktiv, suche: suche || undefined }).then(r => setGeschaefte(r.data))
+    geschaefteApi.empfaengerVorschlaege().then(r => setVorschlaege(r.data))
+  }
+
+  // Namensvorschlag Geschäft ↔ Empfänger: verknüpft wird erst auf Zustimmung,
+  // eine Ablehnung merkt sich der Server, der Vorschlag kommt nicht wieder.
+  const entscheide = async (liste, annehmen) => {
+    for (const v of liste) await geschaefteApi.vorschlagEntscheiden(v.geschaeft_id, v.empfaenger_id, annehmen)
+    setMeldung(!annehmen ? '' : liste.length === 1
+      ? `${liste[0].geschaeft} ist mit dem Empfänger ${liste[0].empfaenger} verknüpft.`
+      : `${liste.length} Geschäfte verknüpft.`)
+    load()
   }
 
   useEffect(load, [nurAktiv, suche])
@@ -74,6 +87,39 @@ export default function Geschaefte() {
         <h2 className="text-xl font-bold">Geschäfte</h2>
         <button className="btn-primary" onClick={() => setForm({ name: '', standard_kategorie_id: '', empfaenger_id: '', mwst_kategorie_map: [] })}>+ Neu</button>
       </div>
+
+      {vorschlaege.length > 0 && (
+        <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-semibold text-blue-900">
+                {vorschlaege.length === 1 ? '1 Geschäft hat einen passenden Empfänger' : `${vorschlaege.length} Geschäfte haben einen passenden Empfänger`}
+              </p>
+              <p className="text-xs text-blue-800">
+                Mit dem Link findet der Abgleich die Bank-Buchung sicherer, und „Haushaltsbuch-Eintrag anlegen“ in den Buchungen kennt das Geschäft schon.
+              </p>
+            </div>
+            <button className="btn-primary" onClick={() => entscheide(vorschlaege, true)}>Alle übernehmen</button>
+          </div>
+          <div className="bg-white rounded border border-blue-100 divide-y divide-blue-50">
+            {vorschlaege.map(v => (
+              <div key={v.geschaeft_id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                <span>
+                  <span className="font-semibold">{v.geschaeft}</span>
+                  <span className="text-gray-400 mx-1.5" aria-hidden="true">→</span>
+                  Empfänger <span className="font-semibold">{v.empfaenger}</span>
+                  <span className="text-gray-500"> · {v.buchungen} Buchungen</span>
+                </span>
+                <span className="flex gap-1.5">
+                  <button className="btn-secondary btn-sm" onClick={() => entscheide([v], true)}>Übernehmen</button>
+                  <button className="btn-secondary btn-sm" onClick={() => entscheide([v], false)}>Passt nicht</button>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {meldung && <div className="rounded border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{meldung}</div>}
 
       <div className="flex items-center gap-3 flex-wrap">
         <input

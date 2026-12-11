@@ -19,8 +19,8 @@ export function useConfirm() {
 
   const dialog = state.open ? (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-[70]">
-      <div className="bg-white rounded-lg shadow-xl p-6 max-w-sm w-full mx-4">
-        <p className="text-gray-800 mb-5">{state.message}</p>
+      <div className="bg-white rounded-lg shadow-xl p-6 max-w-md w-full mx-4 max-h-[85vh] overflow-y-auto">
+        <div className="text-gray-800 mb-5">{state.message}</div>
         <div className="flex gap-3 justify-end">
           <button className="btn-secondary" onClick={() => handle(false)}>Abbrechen</button>
           <button className={state.gefahr ? 'btn-danger' : 'btn-primary'} onClick={() => handle(true)}>
