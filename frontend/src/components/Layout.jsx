@@ -6,6 +6,7 @@ import HilfePanel from './HilfePanel'
 import HilfeKnopf from './HilfeKnopf'
 import ThemeSchalter from './ThemeSchalter'
 import { systemApi, updateApi } from '../api'
+import { tabellenBeobachten } from './tabelleMobil'
 
 export const navItems = [
   { to: '/', label: 'Dashboard', end: true },
@@ -97,6 +98,9 @@ export default function Layout() {
   useEffect(() => {
     setMenuOpen(false)
   }, [location.pathname])
+
+  // Handy-Karten: Spaltenüberschriften an die Zellen (siehe tabelleMobil.js).
+  useEffect(() => tabellenBeobachten(), [])
 
   const handleLogout = async () => {
     await logout()

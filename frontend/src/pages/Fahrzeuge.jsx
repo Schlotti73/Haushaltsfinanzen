@@ -18,6 +18,7 @@ import { useAuth } from '../AuthContext'
 import { useConfirm } from '../components/useConfirm'
 import KategorieSelect from '../components/KategorieSelect'
 import { PencilIcon } from '../components/icons'
+import { useDokumentAnsicht } from '../components/DokumentAnsicht'
 
 function euro(n) {
   return new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n ?? 0)
@@ -425,60 +426,62 @@ function Jahrestabelle({ daten, mitVerbrauch }) {
     )
   }
   return (
-    <div className="card overflow-x-auto">
+    <div className="card">
       <p className="font-semibold text-gray-800 mb-2">Jahresvergleich</p>
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="text-gray-500 border-b border-gray-200">
-            <th className="text-left font-medium py-1.5">Kostenart</th>
-            {daten.jahre.map((j) => (
-              <th key={j} className="text-right font-medium py-1.5 px-2 tabular-nums">{j}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {daten.kostenarten.map((a) => (
-            <tr key={a.kategorie_id ?? a.name} className="border-b border-gray-100">
-              <td className="py-1.5">{a.name}</td>
-              {a.betraege.map((b, i) => (
-                <td key={i} className="text-right py-1.5 px-2 tabular-nums">{b ? euro(b) : '–'}</td>
+      <div className="overflow-x-auto">
+        <table className="tabelle-matrix w-full text-sm">
+          <thead>
+            <tr className="text-gray-500 border-b border-gray-200">
+              <th className="text-left font-medium py-1.5">Kostenart</th>
+              {daten.jahre.map((j) => (
+                <th key={j} className="text-right font-medium py-1.5 px-2 tabular-nums">{j}</th>
               ))}
             </tr>
-          ))}
-          <tr className="border-b-2 border-gray-300 font-semibold">
-            <td className="py-1.5">Summe</td>
-            {daten.summe.map((b, i) => (
-              <td key={i} className="text-right py-1.5 px-2 tabular-nums">{euro(b)}</td>
+          </thead>
+          <tbody>
+            {daten.kostenarten.map((a) => (
+              <tr key={a.kategorie_id ?? a.name} className="border-b border-gray-100">
+                <td className="py-1.5">{a.name}</td>
+                {a.betraege.map((b, i) => (
+                  <td key={i} className="text-right py-1.5 px-2 tabular-nums">{b ? euro(b) : '–'}</td>
+                ))}
+              </tr>
             ))}
-          </tr>
-          <tr className="text-gray-600">
-            <td className="py-1.5">Fahrleistung</td>
-            {daten.fahrleistung.map((k, i) => (
-              <td key={i} className="text-right py-1.5 px-2 tabular-nums">{k != null ? `${zahl(k)} km` : '–'}</td>
-            ))}
-          </tr>
-          <tr className="text-gray-600">
-            <td className="py-1.5">Je Kilometer</td>
-            {daten.je_km.map((w, i) => (
-              <td key={i} className="text-right py-1.5 px-2 tabular-nums">{w != null ? `${zahl(w, 2)} €` : '–'}</td>
-            ))}
-          </tr>
-          {/* Ist die Erfassung abgeschaltet, verspricht der Schalter "kein
-              Verbrauch". Alte Tankungen bleiben in der Datenbank und tauchen
-              wieder auf, sobald er wieder an ist - eine Zahl zu zeigen, die
-              man nirgends mehr nachsehen kann, waere schlechter. */}
-          {mitVerbrauch && daten.verbrauch.some((v) => v != null) && (
+            <tr className="border-b-2 border-gray-300 font-semibold">
+              <td className="py-1.5">Summe</td>
+              {daten.summe.map((b, i) => (
+                <td key={i} className="text-right py-1.5 px-2 tabular-nums">{euro(b)}</td>
+              ))}
+            </tr>
             <tr className="text-gray-600">
-              <td className="py-1.5">Verbrauch</td>
-              {daten.verbrauch.map((v, i) => (
-                <td key={i} className="text-right py-1.5 px-2 tabular-nums">
-                  {v != null ? `${zahl(v, 1)} ${einheit}` : '–'}
-                </td>
+              <td className="py-1.5">Fahrleistung</td>
+              {daten.fahrleistung.map((k, i) => (
+                <td key={i} className="text-right py-1.5 px-2 tabular-nums">{k != null ? `${zahl(k)} km` : '–'}</td>
               ))}
             </tr>
-          )}
-        </tbody>
-      </table>
+            <tr className="text-gray-600">
+              <td className="py-1.5">Je Kilometer</td>
+              {daten.je_km.map((w, i) => (
+                <td key={i} className="text-right py-1.5 px-2 tabular-nums">{w != null ? `${zahl(w, 2)} €` : '–'}</td>
+              ))}
+            </tr>
+            {/* Ist die Erfassung abgeschaltet, verspricht der Schalter "kein
+                Verbrauch". Alte Tankungen bleiben in der Datenbank und tauchen
+                wieder auf, sobald er wieder an ist - eine Zahl zu zeigen, die
+                man nirgends mehr nachsehen kann, waere schlechter. */}
+            {mitVerbrauch && daten.verbrauch.some((v) => v != null) && (
+              <tr className="text-gray-600">
+                <td className="py-1.5">Verbrauch</td>
+                {daten.verbrauch.map((v, i) => (
+                  <td key={i} className="text-right py-1.5 px-2 tabular-nums">
+                    {v != null ? `${zahl(v, 1)} ${einheit}` : '–'}
+                  </td>
+                ))}
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
       <p className="text-xs text-gray-500 mt-2">
         Fahrleistung und Kosten je Kilometer sind gerechnet, nicht gespeichert. Fehlt der
         Kilometerstand zum 31.12., ist das Jahr zu kurz gerechnet – darum mahnt das Dashboard ihn an.
@@ -523,6 +526,7 @@ function VertraegeAmFahrzeug({ vertraege }) {
 // Fahrzeugschein, HU-Bericht, Werkstattrechnung. Mehrere je Fahrzeug: ein
 // Fahrzeug sammelt seine Unterlagen über Jahre.
 function Dokumente({ fahrzeugId, istAdmin, confirm, onAenderung }) {
+  const { zeige, ansicht } = useDokumentAnsicht()
   const [belege, setBelege] = useState([])
   const [laedtHoch, setLaedtHoch] = useState(false)
   const [fehler, setFehler] = useState('')
@@ -579,11 +583,11 @@ function Dokumente({ fahrzeugId, istAdmin, confirm, onAenderung }) {
         <ul className="space-y-1">
           {belege.map((b) => (
             <li key={b.id} className="flex items-center justify-between text-sm">
-              <a
-                className="text-blue-700 hover:underline truncate"
-                href={belegeApi.dateUrlFahrzeug(fahrzeugId, b.id)}
-                target="_blank" rel="noreferrer"
-              >{b.dateiname}</a>
+              <button
+                type="button"
+                className="text-blue-700 hover:underline truncate text-left"
+                onClick={() => zeige({ url: belegeApi.dateUrlFahrzeug(fahrzeugId, b.id), dateiname: b.dateiname })}
+              >{b.dateiname}</button>
               {istAdmin && (
                 <button className="btn-danger btn-icon-sm ml-2" title="Löschen" onClick={() => loeschen(b)}>×</button>
               )}
@@ -591,6 +595,7 @@ function Dokumente({ fahrzeugId, istAdmin, confirm, onAenderung }) {
           ))}
         </ul>
       )}
+      {ansicht}
     </div>
   )
 }
@@ -722,7 +727,7 @@ function Tankungen({ fahrzeug, confirm, onAenderung }) {
         {tankungen.length === 0 ? (
           <p className="text-sm text-gray-500">Noch keine Tankung erfasst.</p>
         ) : (
-          <table className="w-full text-sm">
+          <table className="tabelle-mobil w-full text-sm">
             <thead>
               <tr className="text-gray-500 border-b border-gray-200">
                 <th className="text-left font-medium py-1.5">Datum</th>
@@ -941,64 +946,66 @@ function Kosten({ fahrzeug, daten, kategorien, istAdmin, onAenderung }) {
         {zuordnungen.length === 0 ? (
           <p className="text-sm text-gray-500">Noch keine Kategorie hinterlegt.</p>
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-gray-500 border-b border-gray-200">
-                <th className="text-left font-medium py-1.5">Kategorie</th>
-                <th className="text-left font-medium py-1.5 px-2">Zählt fürs Folgejahr</th>
-                {daten.jahre.map((j) => (
-                  <th key={j} className="text-right font-medium py-1.5 px-2 tabular-nums">{j}</th>
-                ))}
-                <th className="text-right font-medium py-1.5 px-2">Je 100 km</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {zuordnungen.map((z) => {
-                const reihe = daten.kostenarten.find((a) => a.kategorie_id === z.kategorie_id)
-                const jahresbetrag = reihe && spalte >= 0 ? reihe.betraege[spalte] : null
-                return (
-                  <tr key={z.id} className="border-b border-gray-100">
-                    <td className="py-1.5">{z.kategorie_name}</td>
-                    <td className="py-1.5 px-2">
-                      {istAdmin ? (
-                        <select
-                          className="input py-1 text-sm"
-                          aria-label={`Folgejahr-Regel für ${z.kategorie_name}`}
-                          value={z.folgejahr_ab_monat ?? ''}
-                          onChange={(e) => folgejahrSetzen(z, e.target.value)}
-                        >
-                          <option value="">nein – Zahlungsjahr</option>
-                          {FOLGEJAHR_MONATE.map(([m, name]) => (
-                            <option key={m} value={m}>Zahlungen ab {name}</option>
-                          ))}
-                        </select>
-                      ) : (
-                        <span className="text-gray-600">
-                          {z.folgejahr_ab_monat
-                            ? `ab ${FOLGEJAHR_MONATE.find(([m]) => m === z.folgejahr_ab_monat)?.[1]}`
-                            : 'nein'}
-                        </span>
-                      )}
-                    </td>
-                    {daten.jahre.map((j, i) => (
-                      <td key={j} className="text-right py-1.5 px-2 tabular-nums">
-                        {reihe?.betraege[i] ? euro(reihe.betraege[i]) : '–'}
+          <div className="overflow-x-auto">
+            <table className="tabelle-matrix w-full text-sm">
+              <thead>
+                <tr className="text-gray-500 border-b border-gray-200">
+                  <th className="text-left font-medium py-1.5">Kategorie</th>
+                  <th className="text-left font-medium py-1.5 px-2">Zählt fürs Folgejahr</th>
+                  {daten.jahre.map((j) => (
+                    <th key={j} className="text-right font-medium py-1.5 px-2 tabular-nums">{j}</th>
+                  ))}
+                  <th className="text-right font-medium py-1.5 px-2">Je 100 km</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {zuordnungen.map((z) => {
+                  const reihe = daten.kostenarten.find((a) => a.kategorie_id === z.kategorie_id)
+                  const jahresbetrag = reihe && spalte >= 0 ? reihe.betraege[spalte] : null
+                  return (
+                    <tr key={z.id} className="border-b border-gray-100">
+                      <td className="py-1.5">{z.kategorie_name}</td>
+                      <td className="py-1.5 px-2">
+                        {istAdmin ? (
+                          <select
+                            className="input py-1 text-sm"
+                            aria-label={`Folgejahr-Regel für ${z.kategorie_name}`}
+                            value={z.folgejahr_ab_monat ?? ''}
+                            onChange={(e) => folgejahrSetzen(z, e.target.value)}
+                          >
+                            <option value="">nein – Zahlungsjahr</option>
+                            {FOLGEJAHR_MONATE.map(([m, name]) => (
+                              <option key={m} value={m}>Zahlungen ab {name}</option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span className="text-gray-600">
+                            {z.folgejahr_ab_monat
+                              ? `ab ${FOLGEJAHR_MONATE.find(([m]) => m === z.folgejahr_ab_monat)?.[1]}`
+                              : 'nein'}
+                          </span>
+                        )}
                       </td>
-                    ))}
-                    <td className="text-right py-1.5 px-2 tabular-nums text-gray-600">
-                      {jahresbetrag && fahrleistung ? euro(jahresbetrag / fahrleistung * 100) : '–'}
-                    </td>
-                    <td className="py-1.5 text-right">
-                      {istAdmin && (
-                        <button className="btn-secondary btn-sm" onClick={() => loesen(z)}>lösen</button>
-                      )}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+                      {daten.jahre.map((j, i) => (
+                        <td key={j} className="text-right py-1.5 px-2 tabular-nums">
+                          {reihe?.betraege[i] ? euro(reihe.betraege[i]) : '–'}
+                        </td>
+                      ))}
+                      <td className="text-right py-1.5 px-2 tabular-nums text-gray-600">
+                        {jahresbetrag && fahrleistung ? euro(jahresbetrag / fahrleistung * 100) : '–'}
+                      </td>
+                      <td className="py-1.5 text-right">
+                        {istAdmin && (
+                          <button className="btn-secondary btn-sm" onClick={() => loesen(z)}>lösen</button>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
 
         {istAdmin && (
@@ -1134,7 +1141,7 @@ function Termine({ fahrzeug, termine, istAdmin, confirm, onAenderung }) {
             das Intervall, der Termin selbst wird gerechnet.
           </p>
         ) : (
-          <table className="w-full text-sm">
+          <table className="tabelle-mobil w-full text-sm">
             <thead>
               <tr className="text-gray-500 border-b border-gray-200">
                 <th className="text-left font-medium py-1.5">Termin</th>

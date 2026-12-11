@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { einstellungenApi } from '../api'
+import AufklappPfeil from './AufklappPfeil'
 
 function fmt(n) {
   return new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n)
@@ -107,7 +108,7 @@ export default function KontoauszugMuster() {
                 className="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-gray-50"
                 onClick={() => { setAktivId(aktivId === m.id ? null : m.id); setProbe(null) }}
               >
-                <span className="text-gray-400 text-xs w-4">{aktivId === m.id ? '▾' : '▸'}</span>
+                <AufklappPfeil offen={aktivId === m.id} onClick={() => { setAktivId(aktivId === m.id ? null : m.id); setProbe(null) }} label={m.name} />
                 <span className="font-medium text-sm">{m.name}</span>
                 <span className="font-mono text-xs text-gray-400">{m.bank_key}</span>
                 {m.parser_key

@@ -1,5 +1,4 @@
 import { useEffect, useState, Fragment } from 'react'
-import { useHilfe } from '../HilfeContext'
 import CurrencyInput from '../components/CurrencyInput'
 import Modal from '../components/Modal'
 import { PencilIcon } from '../components/icons'
@@ -15,6 +14,7 @@ import { projekteApi, kontenApi, kategorienApi, buchungenApi } from '../api'
 import { useAuth } from '../AuthContext'
 import { useConfirm } from '../components/useConfirm'
 import KategorieSelect from '../components/KategorieSelect'
+import { ChevronIcon } from '../components/AufklappPfeil'
 
 ChartJS.register(
   CategoryScale, LinearScale, BarElement,
@@ -304,7 +304,6 @@ function VerknuepfenModal({ projektId, posten, konten, onClose, onChanged }) {
 }
 
 function Planung({ projektId, projektName, isAdmin, confirm, darlehenKonten, konten }) {
-  const { openHilfe } = useHilfe()
   const [daten, setDaten] = useState(null)
   const [kategorien, setKategorien] = useState([])
   const [postenForm, setPostenForm] = useState(null)
@@ -336,7 +335,6 @@ function Planung({ projektId, projektName, isAdmin, confirm, darlehenKonten, kon
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
           <h3 className="font-semibold text-gray-800">Planung – {projektName}</h3>
-          <button type="button" onClick={() => openHilfe('projekte-plan-ist')} className="text-xs text-blue-600 hover:underline">Hilfe dazu</button>
         </div>
         {isAdmin && <button className="btn-primary btn-sm" onClick={() => setPostenForm({})}>+ Posten</button>}
       </div>
@@ -370,7 +368,7 @@ function Planung({ projektId, projektName, isAdmin, confirm, darlehenKonten, kon
 
       {daten.posten.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="min-w-full text-sm">
+          <table className="tabelle-mobil min-w-full text-sm">
             <thead className="text-gray-500 text-xs uppercase border-b">
               <tr>
                 <th className="text-left py-2 pr-3">Posten</th>
@@ -400,8 +398,8 @@ function Planung({ projektId, projektName, isAdmin, confirm, darlehenKonten, kon
                         {p.abweichung > 0 ? '+' : ''}{fmt(p.abweichung)}
                       </td>
                       <td className="py-2 px-3 text-center">
-                        <button className="text-blue-600 hover:underline" onClick={() => setExpandiert({ ...expandiert, [p.id]: !offen })}>
-                          {p.anzahl_buchungen} {offen ? '▲' : '▼'}
+                        <button className="text-blue-600 hover:underline inline-flex items-center gap-1 min-h-[32px]" aria-expanded={offen} onClick={() => setExpandiert({ ...expandiert, [p.id]: !offen })}>
+                          {p.anzahl_buchungen} <ChevronIcon offen={offen} />
                         </button>
                       </td>
                       {isAdmin && (
@@ -585,30 +583,32 @@ export default function Projekte() {
             </div>
 
             {aktiv === 'tabelle' && (
-              <div className="card p-0 overflow-x-auto">
+              <div className="card p-0">
                 <div className="px-4 py-3 border-b font-semibold">Tilgungsplan – {selected.name}</div>
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-xs text-gray-500 border-b bg-gray-50 uppercase tracking-wide">
-                      <th className="px-3 py-2 font-medium">Datum</th>
-                      <th className="px-3 py-2 font-medium text-right">Restschuld</th>
-                      <th className="px-3 py-2 font-medium text-right">Tilgung</th>
-                      <th className="px-3 py-2 font-medium text-right">Zinsen</th>
-                      <th className="px-3 py-2 font-medium text-right">Einzahlung</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {raten.map((r) => (
-                      <tr key={r.id} className="border-b odd:bg-white even:bg-gray-50 hover:bg-blue-50">
-                        <td className="px-3 py-1.5 text-gray-500">{r.datum}</td>
-                        <td className="px-3 py-1.5 text-right font-mono">{fmt(r.restschuld)}</td>
-                        <td className="px-3 py-1.5 text-right font-mono">{fmt(r.tilgung)}</td>
-                        <td className="px-3 py-1.5 text-right font-mono">{fmt(r.zinsen)}</td>
-                        <td className="px-3 py-1.5 text-right font-mono">{fmt(r.einzahlung)}</td>
+                <div className="overflow-x-auto">
+                  <table className="tabelle-matrix w-full text-sm">
+                    <thead>
+                      <tr className="text-left text-xs text-gray-500 border-b bg-gray-50 uppercase tracking-wide">
+                        <th className="px-3 py-2 font-medium">Datum</th>
+                        <th className="px-3 py-2 font-medium text-right">Restschuld</th>
+                        <th className="px-3 py-2 font-medium text-right">Tilgung</th>
+                        <th className="px-3 py-2 font-medium text-right">Zinsen</th>
+                        <th className="px-3 py-2 font-medium text-right">Einzahlung</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {raten.map((r) => (
+                        <tr key={r.id} className="border-b odd:bg-white even:bg-gray-50 hover:bg-blue-50">
+                          <td className="px-3 py-1.5 text-gray-500">{r.datum}</td>
+                          <td className="px-3 py-1.5 text-right font-mono">{fmt(r.restschuld)}</td>
+                          <td className="px-3 py-1.5 text-right font-mono">{fmt(r.tilgung)}</td>
+                          <td className="px-3 py-1.5 text-right font-mono">{fmt(r.zinsen)}</td>
+                          <td className="px-3 py-1.5 text-right font-mono">{fmt(r.einzahlung)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
 

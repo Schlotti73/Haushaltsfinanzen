@@ -1,11 +1,13 @@
 import { useState, useEffect, useRef } from 'react'
-import { buchungenApi, empfaengerApi, haushaltsbuchApi } from '../api'
+import { buchungenApi, empfaengerApi, haushaltsbuchApi, importPdfApi } from '../api'
 import { useHilfe } from '../HilfeContext'
 import KategorieSelect from './KategorieSelect'
 import CurrencyInput from './CurrencyInput'
 import Modal from './Modal'
 import ImportRegelForm from './ImportRegelForm'
 import { auswaehlbareKonten } from '../kontoAuswahl'
+import { ChevronIcon } from './AufklappPfeil'
+import { useDokumentAnsicht } from './DokumentAnsicht'
 
 
 function fmtBetrag(n) {
@@ -27,7 +29,12 @@ export default function BuchungForm({ initial, konten, kategorien, projekte, onS
   const [matchKandidaten, setMatchKandidaten] = useState([])
   const [verknuepfenLaden, setVerknuepfenLaden] = useState(null)
   const [empfAnlegen, setEmpfAnlegen] = useState(false)
-  const [showVZ, setShowVZ] = useState(!!(initial?.verwendungszweck || initial?.import_verwendungszweck))
+  // „Erweiterte Daten": von selbst offen, sobald einer der Werte gefüllt ist.
+  const [showVZ, setShowVZ] = useState(!!(
+    initial?.verwendungszweck || initial?.import_verwendungszweck || initial?.import_mandatsreferenz ||
+    initial?.import_iban || initial?.import_umsatzart || initial?.import_referenz || initial?.kontoauszug_id
+  ))
+  const { zeige: zeigeDokument, ansicht: dokumentAnsicht } = useDokumentAnsicht()
 
   useEffect(() => {
     buchungenApi.empfaenger().then((r) => setEmpfaengerList(r.data)).catch(() => {})
@@ -101,6 +108,7 @@ export default function BuchungForm({ initial, konten, kategorien, projekte, onS
     projekt_id: initial?.projekt_id ?? '',
     notiz: initial?.notiz ?? '',
     verwendungszweck: initial?.verwendungszweck || initial?.import_verwendungszweck || '',
+    import_mandatsreferenz: initial?.import_mandatsreferenz ?? '',
     status: initial?.status ?? 'gebucht',
     quelle: initial?.quelle ?? 'manuell',
   })
@@ -121,6 +129,7 @@ export default function BuchungForm({ initial, konten, kategorien, projekte, onS
         kategorie_id: form.kategorie_id ? parseInt(form.kategorie_id) : null,
         projekt_id: form.projekt_id ? parseInt(form.projekt_id) : null,
         empfaenger_id: form.empfaenger_id || null,
+        import_mandatsreferenz: form.import_mandatsreferenz.trim() || null,
       }
       if (initial?.id) {
         const r = await buchungenApi.update(initial.id, payload)
@@ -327,17 +336,7 @@ export default function BuchungForm({ initial, konten, kategorien, projekte, onS
               </div>
             </div>
             <div className="relative">
-              <div className="flex items-center justify-between">
-                <label className="label">Empfänger</label>
-                <button
-                  type="button"
-                  onClick={() => setShowVZ(v => !v)}
-                  className="text-xs text-blue-600 hover:text-blue-800 mb-1"
-                  title={showVZ ? 'Verwendungszweck ausblenden' : 'Verwendungszweck einblenden'}
-                >
-                  {showVZ ? 'Zweck ▴' : 'Zweck ▾'}
-                </button>
-              </div>
+              <label className="label">Empfänger</label>
               <input
                 className="input"
                 value={form.empfaenger}
@@ -365,20 +364,69 @@ export default function BuchungForm({ initial, konten, kategorien, projekte, onS
                 </div>
               )}
             </div>
-            {showVZ && (
-              <div>
-                <textarea
-                  className="input resize-none"
-                  rows={3}
-                  value={form.verwendungszweck}
-                  onChange={(e) => {
-                    setF('verwendungszweck', e.target.value)
-                    if (e.target.value.trim()) setShowVZ(true)
-                  }}
-                  placeholder="z. B. Miete Januar 2026"
-                />
-              </div>
-            )}
+            <div className="border-t border-gray-100 pt-2">
+              <button
+                type="button"
+                className="flex items-center gap-1 text-sm text-gray-700 font-medium min-h-[36px]"
+                aria-expanded={showVZ}
+                onClick={() => setShowVZ(v => !v)}
+              >
+                <ChevronIcon offen={showVZ} /> Erweiterte Daten
+              </button>
+              {showVZ && (
+                <div className="space-y-3 pt-1">
+                  <div>
+                    <label className="label" htmlFor="bf-zweck">Verwendungszweck</label>
+                    <textarea
+                      id="bf-zweck"
+                      className="input resize-none"
+                      rows={3}
+                      value={form.verwendungszweck}
+                      onChange={(e) => setF('verwendungszweck', e.target.value)}
+                      placeholder="z. B. Miete Januar 2026"
+                    />
+                  </div>
+                  <div>
+                    <label className="label" htmlFor="bf-mandat">Mandatsreferenz</label>
+                    <input
+                      id="bf-mandat"
+                      className="input font-mono"
+                      value={form.import_mandatsreferenz}
+                      onChange={(e) => setF('import_mandatsreferenz', e.target.value)}
+                      placeholder="bei Lastschriften – ordnet sie dem Vertrag zu"
+                    />
+                  </div>
+                  {/* Was die Bank geliefert hat, nur lesbar. Felder ohne Wert fehlen. */}
+                  {(initial?.import_iban || initial?.import_umsatzart || initial?.import_referenz || initial?.import_empfaenger || initial?.kontoauszug_id) && (
+                    <dl className="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1 text-sm bg-gray-50 rounded p-2">
+                      {initial?.import_iban && (<><dt className="text-gray-500">IBAN</dt><dd className="font-mono break-all">{initial.import_iban}</dd></>)}
+                      {initial?.import_umsatzart && (<><dt className="text-gray-500">Umsatzart</dt><dd className="break-all">{initial.import_umsatzart}</dd></>)}
+                      {initial?.import_referenz && (<><dt className="text-gray-500">Bankreferenz</dt><dd className="font-mono break-all">{initial.import_referenz}</dd></>)}
+                      {initial?.import_empfaenger && (<><dt className="text-gray-500">Empfänger laut Bank</dt><dd className="break-all">{initial.import_empfaenger}</dd></>)}
+                      {initial?.kontoauszug_id && (
+                        <>
+                          <dt className="text-gray-500">Kontoauszug</dt>
+                          <dd>
+                            <button
+                              type="button"
+                              className="text-blue-700 hover:underline text-left break-all"
+                              onClick={() => zeigeDokument({
+                                url: importPdfApi.auszugDateiUrl(initial.kontoauszug_id),
+                                dateiname: initial.auszug_dateiname || 'Kontoauszug.pdf',
+                                info: initial.auszug_von ? `${initial.auszug_von} – ${initial.auszug_bis}` : '',
+                              })}
+                            >
+                              {initial.auszug_dateiname || 'Kontoauszug anzeigen'}
+                            </button>
+                          </dd>
+                        </>
+                      )}
+                      <dd className="col-span-2 text-xs text-gray-400">laut Kontoauszug, nicht änderbar</dd>
+                    </dl>
+                  )}
+                </div>
+              )}
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="label">Konto</label>
@@ -450,6 +498,7 @@ export default function BuchungForm({ initial, konten, kategorien, projekte, onS
         />
       </Modal>
     )}
+      {dokumentAnsicht}
     </>
   )
 }

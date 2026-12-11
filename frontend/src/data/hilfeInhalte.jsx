@@ -7,6 +7,11 @@ function ErsteSchritte() {
         Kurzer Überblick über die Module und eine sinnvolle Reihenfolge zum Einrichten – muss nicht
         starr befolgt werden, hilft aber beim ersten Einstieg.
       </p>
+      <p>
+        <span className="font-medium">Auf dem Handy</span> werden Listen zu Karten: jede Zeile eine
+        Karte, jede Angabe mit ihrer Spaltenüberschrift. Tabellen mit Monaten oder Jahren als Spalten
+        scrollen stattdessen waagerecht, die erste Spalte bleibt dabei stehen.
+      </p>
       <ol className="list-decimal list-inside space-y-1.5">
         <li><span className="font-medium">Kategorien</span> – der Baum, nach dem später alles ausgewertet wird.</li>
         <li><span className="font-medium">Konten</span> – Girokonto, Sparkonto, ggf. Darlehen anlegen.</li>
@@ -494,6 +499,27 @@ function WiederkehrendLiquiditaet() {
         weiter, obwohl nichts mehr kommt.
       </p>
       <p>
+        <span className="font-medium">Neu und Bearbeiten</span> öffnen einen Dialog. Den{' '}
+        <span className="font-medium">Empfänger</span> wählst du aus den Empfänger-Stammdaten; passt
+        keiner, legt „… als neuen Empfänger anlegen" ihn beim Speichern an. Die geplanten Buchungen
+        der Vorlage erben den Stammsatz und zählen damit in Statistik und Abgleich unter demselben
+        Empfänger wie die echten. Ältere Vorlagen, deren Name keinem Stammsatz eindeutig entsprach,
+        tragen den Namen noch als Text („nur Text"); beim nächsten Bearbeiten wählst du ihn aus.
+        Wird ein Empfänger umbenannt, folgt der Name in der Vorlage.
+      </p>
+      <p>
+        Die Spalte <span className="font-medium">Geplant bis</span> nennt den Termin der letzten
+        schon generierten Buchung. <span className="font-medium">Rot</span> wird sie nur, wenn für
+        den nächsten fälligen Termin keine Buchung da ist – dann fehlt genau diese Zahlung in der
+        Liquiditätskurve. Dass weiter hinten noch nichts generiert ist, ist normal und meldet die
+        Dashboard-Erinnerung „nicht weit genug geplant". Inaktive Vorlagen und solche ohne weiteren
+        Termin vor ihrem Ende werden nie rot. „Nur mit Lücke" filtert genau die roten.
+      </p>
+      <p>
+        Start- und Enddatum nehmen nur Jahre ab 2000 an – ein Datumsfeld macht beim Tippen leicht
+        „0026" aus „2026".
+      </p>
+      <p>
         „Alle Girokonten zusammen" berücksichtigt nur Konten vom <span className="font-medium">Typ
         Giro</span> – Sparkonten und Darlehen fließen dort nicht ein.
       </p>
@@ -678,6 +704,14 @@ function Buchungen() {
         nicht in der Liquiditätskurve und auch nicht in der Monats- und Jahresübersicht.
       </p>
       <p>
+        <span className="font-medium">Erweiterte Daten</span> im Buchungsformular klappen von selbst
+        auf, sobald dort etwas steht. Änderbar sind der Verwendungszweck und die{' '}
+        <span className="font-medium">Mandatsreferenz</span> – über sie ordnen Verträge Lastschriften
+        zu, darum lässt sie sich bei einer selbst angelegten Buchung nachtragen. IBAN, Umsatzart,
+        Bankreferenz und der Empfänger laut Bank kommen aus dem Kontoauszug und sind nur lesbar; der
+        Kontoauszug selbst öffnet sich über seinen Dateinamen.
+      </p>
+      <p>
         <span className="font-medium">Mehrfach bearbeiten:</span> Zeilen auswählen und für alle
         zusammen Kategorie, Empfänger oder Status setzen – gedacht für die Nacharbeit nach einem
         Import.
@@ -770,6 +804,12 @@ function Statistik() {
         gebucht und Rest übereinander; überfällige geplante Buchungen zählen nicht. Transfers
         bleiben wie in der Liquidität außen vor. Die Tabelle darunter nennt alle drei Teile je
         Monat. Es werden dabei keine Buchungen erzeugt.
+      </p>
+      <p>
+        <span className="font-medium">Ausgaben nach Kategorie:</span> Die Tabelle nennt alle
+        Kategorien mit ihrem Anteil und einer Summenzeile. Im Ring stehen nur die neun größten, der
+        Rest ist dort als „Sonstige" zusammengefasst – sonst zerfiele er in unlesbare Splitter. Die
+        Jahresauswahl bietet die Jahre an, in denen es Buchungen gibt.
       </p>
       <p>
         <span className="font-medium">Belege:</span> Diese Auswertung kommt aus den Positionen der
@@ -970,7 +1010,9 @@ function Einstellungen() {
         </li>
         <li>
           <span className="font-medium">Muster und Regeln</span> – Kassenzettel-Muster samt
-          MwSt-Zuordnung, Kontoauszug-Muster und Import-Regeln (siehe die eigenen Abschnitte).
+          MwSt-Zuordnung, Kontoauszug-Muster und Import-Regeln (siehe die eigenen Abschnitte). Alle
+          drei sind Listen mit einer Zeile je Eintrag; der Pfeil oder ein Klick auf die Zeile klappt
+          sie zum Bearbeiten auf.
         </li>
         <li>
           <span className="font-medium">Update</span> – ob eine neue Version vorliegt und woher die
@@ -978,8 +1020,8 @@ function Einstellungen() {
         </li>
         <li>
           <span className="font-medium">Über diese Anwendung</span> – Name, laufende Version, Lizenz
-          und ein Verweis auf den Quelltext. Zuletzt auf der Seite, weil es dort nichts zu bedienen
-          gibt.
+          und ein Verweis auf den Quelltext. Steht ganz oben: meist sucht man hier zuerst, welche
+          Fassung läuft.
         </li>
       </ul>
       <HilfeFlow>
@@ -1146,7 +1188,11 @@ function Vertraege() {
       </p>
       <p>
         <span className="font-medium">Dokumente</span> (Police, Nachtrag, Preiserhöhung,
-        Kündigungsschreiben) hängen direkt am Vertrag, mehrere je Vertrag.
+        Kündigungsschreiben) hängen direkt am Vertrag, mehrere je Vertrag. Ein Klick auf den
+        Dateinamen zeigt sie in der Dokument-Ansicht – derselben wie bei Fahrzeugen, Gebäuden und
+        Kontoauszügen, mit „Herunterladen" und „In neuem Tab". Auf dem Handy öffnen PDFs gleich in
+        einem neuen Tab, weil der Handy-Browser sie in einem Dialog nicht anzeigt. Die Stammdaten
+        bearbeitest du über den Stift.
       </p>
       <p>
         Rückt ein Kündigungstermin näher, erinnert das Dashboard daran; Vorlauf und Abschalten stehen

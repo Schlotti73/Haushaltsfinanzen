@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { useHilfe } from '../HilfeContext'
 import { geschaefteApi, kategorienApi, empfaengerApi } from '../api'
 import { useConfirm } from '../components/useConfirm'
 import KategorieSelect from '../components/KategorieSelect'
@@ -7,7 +6,6 @@ import Modal from '../components/Modal'
 import { PencilIcon } from '../components/icons'
 
 export default function Geschaefte() {
-  const { openHilfe } = useHilfe()
   const { confirm, dialog } = useConfirm()
   const [geschaefte, setGeschaefte] = useState([])
   const [kategorien, setKategorien] = useState([])
@@ -135,7 +133,7 @@ export default function Geschaefte() {
       </div>
 
       <div className="card p-0 overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="tabelle-mobil w-full text-sm">
           <thead>
             <tr className="text-left text-xs text-gray-500 border-b bg-gray-50 uppercase tracking-wide">
               <th className="px-3 py-2 font-medium">Name</th>
@@ -206,12 +204,7 @@ export default function Geschaefte() {
               />
             </div>
             <div>
-              <div className="flex items-baseline justify-between gap-2">
-                <label className="label">Empfänger-Link (für Kontoauszug-Abgleich)</label>
-                <button type="button" onClick={() => openHilfe('empfaenger-link')} className="text-[11px] text-blue-600 hover:underline shrink-0">
-                  Hilfe dazu
-                </button>
-              </div>
+              <label className="label">Empfänger-Link (für Kontoauszug-Abgleich)</label>
               <select className="input" value={form.empfaenger_id ?? ''} onChange={e => setForm({ ...form, empfaenger_id: e.target.value })}>
                 <option value="">– keine –</option>
                 {empfaenger.map(e => (

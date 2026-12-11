@@ -109,6 +109,7 @@ def ausfuehren(
                 datum=termin.isoformat(),
                 betrag=wb.betrag,
                 empfaenger=wb.empfaenger,
+                empfaenger_id=wb.empfaenger_id,
                 kategorie_id=wb.kategorie_id,
                 projekt_id=wb.projekt_id,
                 status="geplant",

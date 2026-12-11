@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { importRegelApi, kategorienApi } from '../api'
 import { useHilfe } from '../HilfeContext'
 import ImportRegelForm from './ImportRegelForm'
+import AufklappPfeil from './AufklappPfeil'
 
 const woerterAlsText = (liste) => (liste || []).join(', ')
 
@@ -35,6 +36,8 @@ export default function ImportRegeln() {
   const oeffneNeu = (vorgabe = {}) => {
     setForm(vorgabe)
     setMeldung(null)
+    // Aus den Vorschlägen weiter unten geöffnet: die leere Zeile steht oben.
+    setTimeout(() => document.getElementById('regel-neu')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 0)
   }
 
   const oeffneBearbeiten = (r) => {
@@ -143,37 +146,49 @@ export default function ImportRegeln() {
   const anbieter = regeln.filter(r => r.stufe === 'anbieter')
   const haendler = regeln.filter(r => r.stufe === 'haendler')
 
+  // Wie die Kontoauszug- und Kassenzettel-Muster: eine Zeile je Regel mit
+  // Kurzinfo und Schalter, ein Klick klappt sie zum Bearbeiten auf.
+  const offen = (r) => form?.id === r.id
+  const umschalten = (r) => (offen(r) ? setForm(null) : oeffneBearbeiten(r))
+
   const RegelZeile = (r) => (
-    <div key={r.id} className="flex items-center gap-3 border border-gray-100 rounded px-3 py-2 text-sm">
-      <span className={`font-medium ${r.aktiv ? '' : 'text-gray-400 line-through'}`}>{r.name}</span>
-      <span className="text-xs text-gray-400 flex-1 truncate">
-        {r.schluesselwoerter.join(', ')}
-        {r.iban_muster && <span className="ml-2 font-mono">{r.iban_muster}</span>}
-      </span>
-      {r.empfaenger_name && <span className="text-xs text-purple-600">→ {r.empfaenger_name}</span>}
-      {r.kategorie_id && <span className="text-xs text-green-600">→ {katName(r.kategorie_id)}</span>}
-      {r.stufe === 'haendler' && (
-        <span className="text-xs text-amber-600">Notiz: {r.notiz_text || r.name}</span>
+    <div key={r.id} className="border border-gray-100 rounded">
+      <div
+        className="flex items-center gap-3 px-3 py-2 text-sm cursor-pointer hover:bg-gray-50"
+        onClick={() => umschalten(r)}
+      >
+        <AufklappPfeil offen={offen(r)} onClick={() => umschalten(r)} label={r.name} />
+        <span className={`font-medium ${r.aktiv ? '' : 'text-gray-400 line-through'}`}>{r.name}</span>
+        <span className="text-xs text-gray-400 flex-1 truncate">
+          {r.schluesselwoerter.join(', ')}
+          {r.iban_muster && <span className="ml-2 font-mono">{r.iban_muster}</span>}
+        </span>
+        {r.empfaenger_name && <span className="text-xs text-purple-600 hidden sm:inline">→ {r.empfaenger_name}</span>}
+        {r.kategorie_id && <span className="text-xs text-green-600 hidden sm:inline">→ {katName(r.kategorie_id)}</span>}
+        {/* Aktiv ist ein Dauerzustand, kein Vorgang - dafuer der Schieber, wie bei
+            den Mustern. Der Klick darauf klappt die Zeile nicht auf. */}
+        <label className="flex items-center gap-1.5 cursor-pointer text-xs text-gray-500" onClick={e => e.stopPropagation()}>
+          <input type="checkbox" role="switch" checked={r.aktiv} onChange={() => onToggleAktiv(r)}
+                 className="schieber schieber-sm" />
+          aktiv
+        </label>
+        <button type="button" className="btn-danger btn-icon-sm" title="Löschen" aria-label={`Regel ${r.name} löschen`}
+                onClick={e => { e.stopPropagation(); onLoeschen(r) }}>
+          ×
+        </button>
+      </div>
+      {offen(r) && (
+        <div className="border-t border-gray-100 p-3">
+          <ImportRegelForm initial={form} onGespeichert={nachSpeichern} onAbbrechen={() => setForm(null)} />
+        </div>
       )}
-      {/* Aktiv ist ein Dauerzustand, kein Vorgang - dafuer der Schieber, wie bei
-          den Kassenzettel-Mustern eine Karte weiter. Ein Knopf, dessen
-          Beschriftung zwischen "Aktivieren" und "Deaktivieren" wechselt, laesst
-          ausserdem offen, ob er den Zustand nennt oder das, was er tut. */}
-      <label className="flex items-center gap-1.5 cursor-pointer text-xs text-gray-500">
-        <input type="checkbox" role="switch" checked={r.aktiv} onChange={() => onToggleAktiv(r)}
-               className="schieber schieber-sm" />
-        aktiv
-      </label>
-      <button type="button" className="btn-secondary btn-sm" onClick={() => oeffneBearbeiten(r)}>
-        Bearbeiten
-      </button>
-      {/* Symbol statt Wort: die Liste wird lang, und ein Dutzend ausgeschriebener
-          roter Knoepfe untereinander ist eine Spalte Rot. Dieselbe Machart wie
-          das Loeschen in Buchungen, Empfaenger und Geschaeften. */}
-      <button type="button" className="btn-danger btn-icon-sm" title="Löschen" aria-label="Löschen"
-              onClick={() => onLoeschen(r)}>
-        ×
-      </button>
+    </div>
+  )
+
+  // Eine neue Regel klappt als leere Zeile oben in ihrer Stufe auf.
+  const NeueZeile = (stufe) => form && !form.id && (form.stufe ?? 'haendler') === stufe && (
+    <div id="regel-neu" className="border border-blue-200 rounded p-3">
+      <ImportRegelForm initial={form} onGespeichert={nachSpeichern} onAbbrechen={() => setForm(null)} />
     </div>
   )
 
@@ -211,6 +226,7 @@ export default function ImportRegeln() {
               + Anbieter-Regel
             </button>
           </div>
+          {NeueZeile('anbieter')}
           {anbieter.length ? anbieter.map(RegelZeile)
             : <p className="text-sm text-gray-400">Noch keine Anbieter-Regel.</p>}
         </div>
@@ -223,19 +239,12 @@ export default function ImportRegeln() {
               + Händler-Regel
             </button>
           </div>
+          {NeueZeile('haendler')}
           {haendler.length ? haendler.map(RegelZeile)
             : <p className="text-sm text-gray-400">Noch keine Händler-Regel – Geschäfte greifen trotzdem.</p>}
         </div>
       </div>
 
-      {/* Formular – geteilt mit der Inline-Anlage aus der Buchungsmaske */}
-      {form && (
-        <ImportRegelForm
-          initial={form}
-          onGespeichert={nachSpeichern}
-          onAbbrechen={() => setForm(null)}
-        />
-      )}
 
       {/* Vorschläge aus dem Bestand */}
       <div className="border-t border-gray-100 pt-4 space-y-2">
@@ -256,7 +265,7 @@ export default function ImportRegeln() {
                 <span className="font-medium">{v.schluesselwort}</span>
                 <span className="text-xs text-gray-400 flex-1 truncate">{v.beispiel}</span>
                 <button type="button" className="btn-secondary btn-sm"
-                        onClick={() => oeffneNeu({ name: v.schluesselwort, schluesselwoerter: v.schluesselwort })}>
+                        onClick={() => oeffneNeu({ stufe: 'haendler', name: v.schluesselwort, schluesselwoerter: v.schluesselwort })}>
                   Regel anlegen
                 </button>
               </div>

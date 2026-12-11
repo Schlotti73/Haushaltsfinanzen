@@ -343,3 +343,64 @@
 .input-combobox::-webkit-calendar-picker-indicator {
   display: none !important;
 }
+
+/* ── Tabellen auf dem Handy ────────────────────────────────────────────────
+   Zwei Arten, beide unter der Breite md (768 px):
+
+   .tabelle-mobil – Listen (ein Datensatz je Zeile). Jede Zeile wird eine
+   Karte; jede Zelle trägt ihre Spaltenüberschrift als Beschriftung. Die
+   Beschriftung kommt aus data-label, das components/tabelleMobil.js aus dem
+   Tabellenkopf setzt – die Tabellen selbst bleiben, wie sie sind. Die erste
+   Zelle ist der Titel der Karte, die Aktionen (leere oder "Aktionen"-Spalte)
+   stehen unten rechts.
+
+   .tabelle-matrix – Zeilen mal Spalten (Jahre, Monate). Als Karte ergäbe das
+   keinen Sinn: sie scrollt waagerecht, die erste Spalte bleibt stehen. Der
+   umgebende Kasten braucht overflow-x: auto. */
+@media (max-width: 767px) {
+  table.tabelle-mobil { display: block; min-width: 0 !important; width: 100%; }
+  table.tabelle-mobil thead { display: none; }
+  table.tabelle-mobil tbody, table.tabelle-mobil tfoot { display: block; }
+  table.tabelle-mobil tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 12px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--grau-200);
+  }
+  table.tabelle-mobil td {
+    display: block;
+    padding: 0 !important;
+    text-align: left !important;
+    white-space: normal !important;
+    min-width: 0;
+  }
+  table.tabelle-mobil td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    line-height: 1.3;
+    color: var(--grau-500);
+  }
+  table.tabelle-mobil td:first-child,
+  table.tabelle-mobil td[colspan] { grid-column: 1 / -1; }
+  table.tabelle-mobil td:first-child::before,
+  table.tabelle-mobil td[data-aktionen]::before,
+  table.tabelle-mobil td[data-label=""]::before { content: none; }
+  table.tabelle-mobil td[data-aktionen] {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  table.tabelle-mobil td[data-aktionen] > div { justify-content: flex-end; }
+
+  table.tabelle-matrix th:first-child,
+  table.tabelle-matrix td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--grau-50);
+    box-shadow: 1px 0 0 var(--grau-200);
+  }
+}

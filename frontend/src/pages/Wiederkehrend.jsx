@@ -1,6 +1,5 @@
-import { useState, useEffect, Fragment, useMemo } from 'react'
-import { wiederkehrendApi, kontenApi, kategorienApi } from '../api'
-import { useHilfe } from '../HilfeContext'
+import { useState, useEffect, useMemo } from 'react'
+import { wiederkehrendApi, kontenApi, kategorienApi, empfaengerApi } from '../api'
 import { useConfirm } from '../components/useConfirm'
 import KategorieSelect from '../components/KategorieSelect'
 import CurrencyInput from '../components/CurrencyInput'
@@ -17,6 +16,7 @@ const LEER = {
   konto_id: '',
   betrag: '',
   empfaenger: '',
+  empfaenger_id: null,
   kategorie_id: '',
   rhythmus: 'monatlich',
   start_datum: '',
@@ -24,36 +24,176 @@ const LEER = {
   aktiv: true,
 }
 
-function WbForm({ initial, konten, kategorien, onSave, onCancel }) {
+function fmtTag(iso) {
+  if (!iso) return '–'
+  const [j, m, t] = iso.split('-')
+  return `${t}.${m}.${j}`
+}
+
+// Ein Datumsfeld nimmt beim Tippen gern "0026" statt "2026" an – das Backend
+// weist es ab, hier steht es schon vorher am Feld.
+const jahrPlausibel = (iso) => !iso || /^(20|21)\d\d-/.test(iso)
+
+// Auswahl aus den Empfänger-Stammdaten. Freitext bleibt nur stehen, solange er
+// der unveränderte Name einer alten Vorlage ist; alles andere wird gewählt oder
+// als neuer Stammsatz angelegt (beim Speichern, damit Abbrechen nichts anlegt).
+function EmpfaengerFeld({ empfaenger, wert, onChange, altText }) {
+  const [offen, setOffen] = useState(false)
+  const [aktiv, setAktiv] = useState(0)
+  const q = wert.text.trim().toLowerCase()
+  const treffer = useMemo(
+    () => (q ? empfaenger.filter(e => e.name.toLowerCase().includes(q)) : empfaenger).slice(0, 8),
+    [empfaenger, q],
+  )
+  const exakt = empfaenger.some(e => e.name.toLowerCase() === q)
+  const optionen = [
+    ...treffer.map(e => ({ art: 'wahl', e })),
+    ...(q && !exakt ? [{ art: 'neu' }] : []),
+  ]
+  const waehle = (o) => {
+    if (o.art === 'wahl') onChange({ text: o.e.name, id: o.e.id, neu: false })
+    else onChange({ text: wert.text.trim(), id: null, neu: true })
+    setOffen(false)
+  }
+  const taste = (ev) => {
+    if (!offen && ev.key === 'ArrowDown') { setOffen(true); return }
+    if (!offen || optionen.length === 0) return
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); setAktiv(i => (i + 1) % optionen.length) }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); setAktiv(i => (i - 1 + optionen.length) % optionen.length) }
+    else if (ev.key === 'Enter') { ev.preventDefault(); waehle(optionen[Math.min(aktiv, optionen.length - 1)]) }
+  }
+  const nurText = !wert.id && !wert.neu && wert.text && wert.text === altText
+
+  return (
+    <div>
+      <label className="label" htmlFor="wb-empfaenger">Empfänger</label>
+      <input
+        id="wb-empfaenger"
+        className="input"
+        role="combobox"
+        aria-expanded={offen}
+        aria-controls="wb-empfaenger-liste"
+        aria-autocomplete="list"
+        autoComplete="off"
+        autoFocus
+        placeholder={`Aus den Stammdaten wählen (${empfaenger.length} vorhanden)`}
+        value={wert.text}
+        onChange={e => { onChange({ text: e.target.value, id: null, neu: false }); setOffen(true); setAktiv(0) }}
+        onFocus={() => setOffen(true)}
+        onBlur={() => setTimeout(() => setOffen(false), 150)}
+        onKeyDown={taste}
+      />
+      {offen && optionen.length > 0 && (
+        <ul
+          id="wb-empfaenger-liste"
+          role="listbox"
+          className="mt-1 bg-white border border-gray-300 rounded shadow-sm max-h-56 overflow-y-auto py-1"
+        >
+          {optionen.map((o, i) => (
+            <li key={o.art === 'wahl' ? o.e.id : 'neu'} role="option" aria-selected={i === aktiv}>
+              <button
+                type="button"
+                className={`w-full text-left px-3 py-2 min-h-[40px] text-sm hover:bg-blue-50 ${i === aktiv ? 'bg-blue-50' : ''} ${o.art === 'neu' ? 'text-blue-700 font-medium border-t border-gray-100' : ''}`}
+                onMouseDown={e => e.preventDefault()}
+                onClick={() => waehle(o)}
+              >
+                {o.art === 'wahl' ? o.e.name : `+ „${wert.text.trim()}“ als neuen Empfänger anlegen`}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {wert.id && <p className="text-xs text-green-700 mt-1">Verknüpft mit dem Empfänger-Stammsatz – geplante Buchungen erben ihn.</p>}
+      {wert.neu && <p className="text-xs text-blue-700 mt-1">Wird beim Speichern als neuer Empfänger angelegt.</p>}
+      {nurText && (
+        <p className="text-xs text-amber-700 mt-1">
+          Bisher nur als Text gespeichert. Wähle den Empfänger aus der Liste oder lege ihn an.
+        </p>
+      )}
+    </div>
+  )
+}
+
+function WbDialog({ initial, konten, kategorien, empfaenger, onSave, onClose }) {
+  const bearbeiten = !!initial?.id
   const [f, setF] = useState(initial || LEER)
+  const [emp, setEmp] = useState({ text: initial?.empfaenger ?? '', id: initial?.empfaenger_id ?? null, neu: false })
+  const [fehler, setFehler] = useState(null)
+  const [laeuft, setLaeuft] = useState(false)
+  const altText = initial?.empfaenger ?? ''
 
   const set = (k, v) => setF(prev => ({ ...prev, [k]: v }))
 
-  const handleSubmit = e => {
+  const handleSubmit = async e => {
     e.preventDefault()
-    onSave({
-      ...f,
-      konto_id: f.konto_id ? Number(f.konto_id) : null,
-      kategorie_id: f.kategorie_id ? Number(f.kategorie_id) : null,
-      betrag: Number(f.betrag),
-      end_datum: f.end_datum || null,
-    })
+    setFehler(null)
+    if (!jahrPlausibel(f.start_datum) || !jahrPlausibel(f.end_datum)) {
+      setFehler('Bitte ein Jahr ab 2000 eingeben.')
+      return
+    }
+    const text = emp.text.trim()
+    // Exakter Name eines Stammsatzes, nur nicht aus der Liste geklickt: nehmen.
+    const passend = !emp.id && text ? empfaenger.find(x => x.name.toLowerCase() === text.toLowerCase()) : null
+    if (text && !emp.id && !emp.neu && !passend && text !== altText) {
+      setFehler('Empfänger aus der Liste wählen oder als neuen Empfänger anlegen.')
+      return
+    }
+    setLaeuft(true)
+    try {
+      await onSave({
+        ...f,
+        empfaenger: text || null,
+        empfaenger_id: emp.id ?? passend?.id ?? null,
+        neuerEmpfaenger: emp.neu ? text : null,
+        konto_id: f.konto_id ? Number(f.konto_id) : null,
+        kategorie_id: f.kategorie_id ? Number(f.kategorie_id) : null,
+        betrag: Number(f.betrag),
+        end_datum: f.end_datum || null,
+      })
+    } catch (err) {
+      const d = err?.response?.data?.detail
+      setFehler(typeof d === 'string' ? d : Array.isArray(d) ? d.map(x => x.msg).join(' · ') : 'Speichern fehlgeschlagen.')
+      setLaeuft(false)
+    }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3">
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="label">Empfänger</label>
-          <input className="input" autoFocus value={f.empfaenger} onChange={e => set('empfaenger', e.target.value)} />
+    <Modal
+      onClose={onClose}
+      title={bearbeiten ? 'Vorlage bearbeiten' : 'Neue Vorlage'}
+      maxWidth="max-w-2xl"
+      footer={
+        <>
+          {fehler && <div className="text-sm text-red-600">{fehler}</div>}
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onClose} disabled={laeuft}>Abbrechen</button>
+            <button type="submit" form="wb-formular" className="btn btn-primary btn-sm" disabled={laeuft}>
+              {laeuft ? 'Speichert…' : 'Speichern'}
+            </button>
+          </div>
+        </>
+      }
+    >
+      <form id="wb-formular" onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="sm:col-span-2">
+          <EmpfaengerFeld empfaenger={empfaenger} wert={emp} onChange={setEmp} altText={altText} />
         </div>
         <div>
           <label className="label">Betrag (negativ = Ausgabe)</label>
           <CurrencyInput required value={f.betrag} onChange={(n) => set('betrag', n ?? '')} />
         </div>
         <div>
-          <label className="label">Konto</label>
-          <select className="input" value={f.konto_id} onChange={e => set('konto_id', e.target.value)}>
+          <label className="label" htmlFor="wb-rhythmus">Rhythmus</label>
+          <select id="wb-rhythmus" className="input" value={f.rhythmus} onChange={e => set('rhythmus', e.target.value)}>
+            <option value="monatlich">Monatlich</option>
+            <option value="zweimonatlich">Alle 2 Monate</option>
+            <option value="quartal">Quartalsweise</option>
+            <option value="jaehrlich">Jährlich</option>
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor="wb-konto">Konto</label>
+          <select id="wb-konto" className="input" value={f.konto_id} onChange={e => set('konto_id', e.target.value)}>
             <option value="">– kein –</option>
             {konten.map(k => <option key={k.id} value={k.id}>{k.name}</option>)}
           </select>
@@ -67,33 +207,47 @@ function WbForm({ initial, konten, kategorien, onSave, onCancel }) {
           />
         </div>
         <div>
-          <label className="label">Rhythmus</label>
-          <select className="input" value={f.rhythmus} onChange={e => set('rhythmus', e.target.value)}>
-            <option value="monatlich">Monatlich</option>
-            <option value="zweimonatlich">Alle 2 Monate</option>
-            <option value="quartal">Quartalsweise</option>
-            <option value="jaehrlich">Jährlich</option>
-          </select>
+          <label className="label" htmlFor="wb-start">Start-Datum</label>
+          <input id="wb-start" className="input" type="date" required min="2000-01-01" max="2199-12-31"
+            value={f.start_datum} onChange={e => set('start_datum', e.target.value)} />
         </div>
         <div>
-          <label className="label">Start-Datum</label>
-          <input className="input" type="date" required value={f.start_datum} onChange={e => set('start_datum', e.target.value)} />
+          <label className="label" htmlFor="wb-ende">End-Datum (optional)</label>
+          <input id="wb-ende" className="input" type="date" min="2000-01-01" max="2199-12-31"
+            value={f.end_datum || ''} onChange={e => set('end_datum', e.target.value)} />
         </div>
-        <div>
-          <label className="label">End-Datum (optional)</label>
-          <input className="input" type="date" value={f.end_datum || ''} onChange={e => set('end_datum', e.target.value)} />
-        </div>
-        <div className="flex items-center gap-2 pt-5">
-          <input type="checkbox" role="switch" className="schieber" id="aktiv" checked={f.aktiv} onChange={e => set('aktiv', e.target.checked)} />
-          <label htmlFor="aktiv" className="text-sm text-gray-700">Aktiv</label>
-        </div>
-      </div>
-      <div className="flex gap-2 pt-1">
-        <button type="submit" className="btn btn-primary btn-sm">Speichern</button>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={onCancel}>Abbrechen</button>
-      </div>
-    </form>
+        {bearbeiten && (
+          <div className="flex items-center gap-2">
+            <input type="checkbox" role="switch" className="schieber" id="wb-aktiv" checked={f.aktiv} onChange={e => set('aktiv', e.target.checked)} />
+            <label htmlFor="wb-aktiv" className="text-sm text-gray-700">Aktiv</label>
+          </div>
+        )}
+      </form>
+    </Modal>
   )
+}
+
+// Die Spalte „Geplant bis": rot nur, wenn der nächste fällige Termin keine
+// Buchung hat – dass weiter hinten noch nichts generiert ist, ist normal.
+function GeplantZelle({ wb }) {
+  if (!wb.aktiv) return <span className="text-gray-400">–</span>
+  if (wb.luecke) {
+    return (
+      <div>
+        <span className="badge-red">{wb.geplant_bis ? fmtTag(wb.geplant_bis) : 'nichts generiert'}</span>
+        <div className="text-xs text-red-600 mt-0.5">nächster Termin {fmtTag(wb.naechster_termin)} fehlt</div>
+      </div>
+    )
+  }
+  if (!wb.naechster_termin) {
+    return (
+      <div className="text-gray-400">
+        {fmtTag(wb.geplant_bis)}
+        <div className="text-xs">kein Termin mehr bis zum Ende</div>
+      </div>
+    )
+  }
+  return <span className="text-gray-700">{fmtTag(wb.geplant_bis)}</span>
 }
 
 // Beschriftung der mitziehbaren Felder. "termin" umfasst Datum und
@@ -305,54 +459,74 @@ function MitziehenDialog({ vorlageId, plan: ersterPlan, katName, kontoName, onCl
 }
 
 export default function Wiederkehrend() {
-  const { openHilfe } = useHilfe()
   const { confirm, dialog } = useConfirm()
   const [liste, setListe] = useState([])
   const [konten, setKonten] = useState([])
   const [kategorien, setKategorien] = useState([])
-  const [neuFormular, setNeuFormular] = useState(false)
-  const [editId, setEditId] = useState(null)
+  const [empfaenger, setEmpfaenger] = useState([])
+  // null = kein Dialog, {} = neue Vorlage, sonst die Vorlage zum Bearbeiten
+  const [formular, setFormular] = useState(null)
   const [filterText, setFilterText] = useState('')
   const [filterKonto, setFilterKonto] = useState('')
+  const [nurLuecken, setNurLuecken] = useState(false)
   // Vorschau aus der PATCH-Antwort: welche geplanten Buchungen an der gerade
   // gespeicherten Aenderung haengen. null = keine, dann erscheint kein Dialog.
   const [mitziehen, setMitziehen] = useState(null)
   const [meldung, setMeldung] = useState(null)
 
-  const load = () => wiederkehrendApi.list().then(r => setListe(r.data))
+  // Alle Vorlagen, auch inaktive: eine stillgelegte soll sichtbar bleiben,
+  // sonst ist sie nach dem Umschalten nicht wieder einzuschalten.
+  const load = () => wiederkehrendApi.list(false).then(r => setListe(r.data))
+  const ladeEmpfaenger = () => empfaengerApi.list().then(r => setEmpfaenger(r.data))
 
   useEffect(() => {
     load()
+    ladeEmpfaenger()
     kontenApi.list().then(r => setKonten(r.data))
     kategorienApi.flat().then(r => setKategorien(r.data))
   }, [])
 
   const kontoName = id => konten.find(k => k.id === id)?.name ?? '–'
+  const katName = id => kategorien.find(k => k.id === id)?.name ?? '–'
+  const stammIds = useMemo(() => new Set(empfaenger.map(e => e.id)), [empfaenger])
 
+  const luecken = liste.filter(wb => wb.luecke).length
   const gefilterteListe = useMemo(() => {
     const text = filterText.toLowerCase()
-    return liste.filter(wb => {
-      if (filterKonto && String(wb.konto_id) !== filterKonto) return false
-      if (text && !(wb.empfaenger ?? '').toLowerCase().includes(text)) return false
-      return true
-    })
-  }, [liste, filterText, filterKonto])
-  const katName = id => kategorien.find(k => k.id === id)?.name ?? '–'
+    return liste
+      .filter(wb => {
+        if (nurLuecken && !wb.luecke) return false
+        if (filterKonto && String(wb.konto_id) !== filterKonto) return false
+        if (text && !(wb.empfaenger ?? '').toLowerCase().includes(text)) return false
+        return true
+      })
+      .sort((a, b) => (b.aktiv - a.aktiv) || (a.empfaenger ?? '').localeCompare(b.empfaenger ?? '', 'de'))
+  }, [liste, filterText, filterKonto, nurLuecken])
 
-  const handleCreate = async data => {
-    await wiederkehrendApi.create(data)
-    await load()
-    setNeuFormular(false)
-  }
-
-  const handleUpdate = async (id, data) => {
-    const r = await wiederkehrendApi.update(id, data)
-    await load()
-    setEditId(null)
+  const speichern = async (data) => {
+    const { neuerEmpfaenger, ...rest } = data
+    if (neuerEmpfaenger) {
+      const r = await empfaengerApi.create({ name: neuerEmpfaenger })
+      rest.empfaenger_id = r.data.id
+      await ladeEmpfaenger()
+    }
     setMeldung(null)
-    // Nur fragen, wenn wirklich etwas betroffen ist - ein Dialog, der bei jeder
-    // Speicherung aufgeht, wird nach dem dritten Mal weggeklickt, ohne gelesen
-    // zu werden.
+    if (!formular?.id) {
+      const neu = { ...rest }
+      delete neu.aktiv
+      await wiederkehrendApi.create(neu)
+      setFormular(null)
+      await load()
+      return
+    }
+    const id = formular.id
+    const r = await wiederkehrendApi.update(id, rest)
+    // Erst den Bearbeiten-Dialog schließen, dann den Mitziehen-Dialog öffnen –
+    // nie zwei Dialoge übereinander. Nur fragen, wenn wirklich etwas
+    // betroffen ist: ein Dialog bei jeder Speicherung wird bald ungelesen
+    // weggeklickt.
+    setFormular(null)
+    await load()
     if (r.data?.mitziehen) setMitziehen({ vorlageId: id, plan: r.data.mitziehen })
   }
 
@@ -371,6 +545,7 @@ export default function Wiederkehrend() {
 
   const mitziehenFertig = (e) => {
     setMitziehen(null)
+    load()
     const teile = []
     if (e.geaendert) teile.push(`${e.geaendert} geändert`)
     if (e.geloescht) teile.push(`${e.geloescht} gelöscht`)
@@ -379,16 +554,15 @@ export default function Wiederkehrend() {
     setMeldung(teile.length ? `Geplante Buchungen: ${teile.join(', ')}.` : 'Es war nichts zu tun.')
   }
 
+  const gefiltert = filterText || filterKonto || nurLuecken
+
   return (
     <div className="p-6">
       <div className="flex items-center justify-between mb-4 gap-2 flex-wrap">
         <h1 className="text-xl font-bold text-gray-900">Wiederkehrende Buchungen</h1>
-        <div className="flex items-center gap-3">
-          <button type="button" onClick={() => openHilfe('wiederkehrend-liquiditaet')} className="text-sm text-blue-600 hover:underline">Hilfe dazu</button>
-          <button className="btn btn-primary btn-sm" onClick={() => setNeuFormular(true)}>
-            + Neue Vorlage
-          </button>
-        </div>
+        <button className="btn btn-primary btn-sm" onClick={() => setFormular({})}>
+          + Neue Vorlage
+        </button>
       </div>
 
       {meldung && (
@@ -397,22 +571,11 @@ export default function Wiederkehrend() {
         </div>
       )}
 
-      {neuFormular && (
-        <div className="card p-4 mb-4">
-          <h2 className="font-semibold text-gray-800 mb-3">Neue Vorlage</h2>
-          <WbForm
-            konten={konten}
-            kategorien={kategorien}
-            onSave={handleCreate}
-            onCancel={() => setNeuFormular(false)}
-          />
-        </div>
-      )}
-
       <div className="card p-3 mb-4 flex flex-wrap gap-3 items-end">
         <div>
-          <label className="label">Suche</label>
+          <label className="label" htmlFor="wb-suche">Suche</label>
           <input
+            id="wb-suche"
             className="input w-52"
             placeholder="Empfänger…"
             value={filterText}
@@ -420,26 +583,35 @@ export default function Wiederkehrend() {
           />
         </div>
         <div>
-          <label className="label">Konto</label>
-          <select className="input" value={filterKonto} onChange={e => setFilterKonto(e.target.value)}>
+          <label className="label" htmlFor="wb-filter-konto">Konto</label>
+          <select id="wb-filter-konto" className="input" value={filterKonto} onChange={e => setFilterKonto(e.target.value)}>
             <option value="">Alle</option>
             {konten.map(k => <option key={k.id} value={k.id}>{k.name}</option>)}
           </select>
         </div>
-        {(filterText || filterKonto) && (
-          <button className="btn btn-secondary btn-sm self-end" onClick={() => { setFilterText(''); setFilterKonto('') }}>
+        <label className="flex items-center gap-2 text-sm text-gray-700 min-h-[38px]">
+          <input type="checkbox" className="haken" checked={nurLuecken} onChange={e => setNurLuecken(e.target.checked)} />
+          Nur mit Lücke
+        </label>
+        {gefiltert && (
+          <button className="btn btn-secondary btn-sm self-end" onClick={() => { setFilterText(''); setFilterKonto(''); setNurLuecken(false) }}>
             Zurücksetzen
           </button>
         )}
+        {luecken > 0 && (
+          <span className="ml-auto self-center text-sm font-medium text-red-600">
+            {luecken === 1 ? '1 Vorlage mit Lücke' : `${luecken} Vorlagen mit Lücke`}
+          </span>
+        )}
       </div>
 
-      <div className="card overflow-hidden">
+      <div className="card overflow-x-auto">
         {gefilterteListe.length === 0 ? (
           <div className="p-6 text-center text-gray-400">
-            {filterText || filterKonto ? 'Keine Treffer.' : 'Noch keine Vorlagen. Lege wiederkehrende Zahlungen (Miete, Versicherungen, …) an.'}
+            {gefiltert ? 'Keine Treffer.' : 'Noch keine Vorlagen. Lege wiederkehrende Zahlungen (Miete, Versicherungen, …) an.'}
           </div>
         ) : (
-          <table className="min-w-full text-sm">
+          <table className="tabelle-mobil min-w-full text-sm">
             <thead className="bg-gray-50 text-gray-500 text-xs uppercase">
               <tr>
                 <th className="px-4 py-2 text-left">Empfänger</th>
@@ -447,72 +619,80 @@ export default function Wiederkehrend() {
                 <th className="px-4 py-2 text-left">Rhythmus</th>
                 <th className="px-4 py-2 text-left">Konto</th>
                 <th className="px-4 py-2 text-left">Kategorie</th>
-                <th className="px-4 py-2 text-left">Start</th>
-                <th className="px-4 py-2 text-left">Ende</th>
+                <th className="px-4 py-2 text-left">Start · Ende</th>
+                <th className="px-4 py-2 text-left">Geplant bis</th>
                 <th className="px-4 py-2 text-center">Aktiv</th>
-                <th className="px-4 py-2 text-right"></th>
+                <th className="px-4 py-2 text-right"><span className="sr-only">Aktionen</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {gefilterteListe.map(wb => (
-                <Fragment key={wb.id}>
-                  <tr className={`odd:bg-white even:bg-gray-50 hover:bg-blue-50 ${wb.aktiv ? '' : 'opacity-50'}`}>
-                    <td className="px-4 py-2 font-medium">{wb.empfaenger ?? '–'}</td>
-                    <td className={`px-4 py-2 text-right font-mono ${wb.betrag < 0 ? 'text-red-500' : 'text-green-600'}`}>
-                      {fmt(wb.betrag)}
-                    </td>
-                    <td className="px-4 py-2 text-gray-600">{RHYTHMUS_LABEL[wb.rhythmus]}</td>
-                    <td className="px-4 py-2 text-gray-600">{kontoName(wb.konto_id)}</td>
-                    <td className="px-4 py-2 text-gray-600">{katName(wb.kategorie_id)}</td>
-                    <td className="px-4 py-2 text-gray-500">{wb.start_datum}</td>
-                    <td className="px-4 py-2 text-gray-400">{wb.end_datum ?? '–'}</td>
-                    <td className="px-4 py-2 text-center">
-                      <button
-                        onClick={() => toggleAktiv(wb)}
-                        className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                          wb.aktiv
-                            ? 'bg-green-100 text-green-700'
-                            : 'bg-gray-100 text-gray-500'
-                        }`}
-                      >
-                        {wb.aktiv ? 'Ja' : 'Nein'}
+                <tr key={wb.id} className={`odd:bg-white even:bg-gray-50 hover:bg-blue-50 ${wb.aktiv ? '' : 'opacity-50'}`}>
+                  <td className="px-4 py-2">
+                    <div className="font-medium">{wb.empfaenger ?? '–'}</div>
+                    {wb.empfaenger && !(wb.empfaenger_id && stammIds.has(wb.empfaenger_id)) && (
+                      <div className="text-xs text-amber-700 whitespace-nowrap" title="Kein Empfänger-Stammsatz verknüpft – beim Bearbeiten auswählen">nur Text</div>
+                    )}
+                  </td>
+                  <td className={`px-4 py-2 text-right font-mono whitespace-nowrap ${wb.betrag < 0 ? 'text-red-500' : 'text-green-600'}`}>
+                    {fmt(wb.betrag)}
+                  </td>
+                  <td className="px-4 py-2 text-gray-600">{RHYTHMUS_LABEL[wb.rhythmus]}</td>
+                  <td className="px-4 py-2 text-gray-600">{kontoName(wb.konto_id)}</td>
+                  <td className="px-4 py-2 text-gray-600">{katName(wb.kategorie_id)}</td>
+                  <td className="px-4 py-2 text-gray-500 whitespace-nowrap">
+                    {fmtTag(wb.start_datum)}{wb.end_datum ? ` · bis ${fmtTag(wb.end_datum)}` : ''}
+                  </td>
+                  <td className="px-4 py-2 whitespace-nowrap"><GeplantZelle wb={wb} /></td>
+                  <td className="px-4 py-2 text-center">
+                    <button
+                      onClick={() => toggleAktiv(wb)}
+                      className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                        wb.aktiv
+                          ? 'bg-green-100 text-green-700'
+                          : 'bg-gray-100 text-gray-500'
+                      }`}
+                    >
+                      {wb.aktiv ? 'Ja' : 'Nein'}
+                    </button>
+                  </td>
+                  <td className="px-4 py-2">
+                    <div className="flex gap-1 justify-end">
+                      <button className="btn-secondary btn-icon" title="Bearbeiten" aria-label={`Vorlage ${wb.empfaenger ?? ''} bearbeiten`} onClick={() => setFormular(wb)}>
+                        <PencilIcon />
                       </button>
-                    </td>
-                    <td className="px-4 py-2">
-                      <div className="flex gap-1 justify-end">
-                        <button className="btn-secondary btn-icon" title="Bearbeiten" aria-label="Bearbeiten" onClick={() => setEditId(editId === wb.id ? null : wb.id)}>
-                          <PencilIcon />
-                        </button>
-                        <button className="btn-danger btn-icon" title="Löschen" aria-label="Löschen" onClick={() => handleDelete(wb.id)}>
-                          ×
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                  {editId === wb.id && (
-                    <tr>
-                      <td colSpan={9} className="px-4 py-3 bg-blue-50">
-                        <WbForm
-                          initial={{
-                            ...wb,
-                            konto_id: wb.konto_id ?? '',
-                            kategorie_id: wb.kategorie_id ?? '',
-                            end_datum: wb.end_datum ?? '',
-                          }}
-                          konten={konten}
-                          kategorien={kategorien}
-                          onSave={data => handleUpdate(wb.id, data)}
-                          onCancel={() => setEditId(null)}
-                        />
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
+                      <button className="btn-danger btn-icon" title="Löschen" aria-label={`Vorlage ${wb.empfaenger ?? ''} löschen`} onClick={() => handleDelete(wb.id)}>
+                        ×
+                      </button>
+                    </div>
+                  </td>
+                </tr>
               ))}
             </tbody>
           </table>
         )}
       </div>
+      <p className="text-xs text-gray-500 mt-2">
+        „Geplant bis“ ist der Termin der letzten schon generierten Buchung. Rot nur, wenn der nächste
+        fällige Termin keine Buchung hat – dann fehlt die Zahlung in der Liquidität. Generiert wird auf
+        der Liquiditätsseite.
+      </p>
+      {formular && (
+        <WbDialog
+          initial={formular.id ? {
+            ...formular,
+            konto_id: formular.konto_id ?? '',
+            kategorie_id: formular.kategorie_id ?? '',
+            end_datum: formular.end_datum ?? '',
+            empfaenger_id: formular.empfaenger_id && stammIds.has(formular.empfaenger_id) ? formular.empfaenger_id : null,
+          } : null}
+          konten={konten}
+          kategorien={kategorien}
+          empfaenger={empfaenger}
+          onSave={speichern}
+          onClose={() => setFormular(null)}
+        />
+      )}
       {mitziehen && (
         <MitziehenDialog
           vorlageId={mitziehen.vorlageId}

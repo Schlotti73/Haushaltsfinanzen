@@ -1,15 +1,26 @@
 import { useEffect, useRef } from 'react'
 
+const offeneDialoge = []
+
 export default function Modal({ onClose, title, maxWidth = 'max-w-md', children, footer }) {
   const onCloseRef = useRef(onClose)
   useEffect(() => {
     onCloseRef.current = onClose
   })
 
+  // Escape schließt nur den obersten Dialog – liegt eine Dokument-Ansicht über
+  // dem Buchungsformular, ginge sonst beides auf einmal zu.
   useEffect(() => {
-    const handler = (e) => { if (e.key === 'Escape') onCloseRef.current() }
+    const ich = {}
+    offeneDialoge.push(ich)
+    const handler = (e) => {
+      if (e.key === 'Escape' && offeneDialoge[offeneDialoge.length - 1] === ich) onCloseRef.current()
+    }
     window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
+    return () => {
+      window.removeEventListener('keydown', handler)
+      offeneDialoge.splice(offeneDialoge.indexOf(ich), 1)
+    }
   }, [])
 
   return (

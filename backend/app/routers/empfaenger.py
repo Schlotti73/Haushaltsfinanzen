@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_current_user, require_admin
 from app.database import get_db
-from app.models import Buchung, Empfaenger, Geschaeft
+from app.models import Buchung, Empfaenger, Geschaeft, WiederkehrendeBuchung
 from app.schemas import EmpfaengerCreate, EmpfaengerOut, EmpfaengerUpdate
 from app.services import empfaenger_match
 
@@ -80,6 +80,11 @@ def update_empfaenger(empfaenger_id: int, body: EmpfaengerUpdate, db: Session = 
         raise HTTPException(404, "Nicht gefunden")
     for field, val in body.model_dump(exclude_none=True).items():
         setattr(e, field, val)
+    # Verknüpfte Vorlagen tragen den Namen als Text weiter (er landet in jeder
+    # generierten Buchung) – eine Umbenennung muss dort ankommen.
+    db.query(WiederkehrendeBuchung).filter(
+        WiederkehrendeBuchung.empfaenger_id == empfaenger_id
+    ).update({"empfaenger": e.name}, synchronize_session=False)
     db.commit()
     db.refresh(e)
     return e
@@ -107,6 +112,10 @@ def zusammenfuehren(
     db.query(Geschaeft).filter(Geschaeft.empfaenger_id == empfaenger_id).update(
         {"empfaenger_id": ziel_id}
     )
+    # Vorlagen haben in migrierten Datenbanken keinen FK, also auch kein SET NULL.
+    db.query(WiederkehrendeBuchung).filter(
+        WiederkehrendeBuchung.empfaenger_id == empfaenger_id
+    ).update({"empfaenger_id": ziel_id, "empfaenger": ziel.name}, synchronize_session=False)
     db.delete(quelle)
     db.commit()
     db.refresh(ziel)
@@ -118,5 +127,10 @@ def delete_empfaenger(empfaenger_id: int, db: Session = Depends(get_db), _=Depen
     e = db.get(Empfaenger, empfaenger_id)
     if not e:
         raise HTTPException(404, "Nicht gefunden")
+    # Vorlagen behalten den Namen als Text, verlieren nur die Verknüpfung –
+    # ohne FK in migrierten Datenbanken bliebe sonst eine tote ID stehen.
+    db.query(WiederkehrendeBuchung).filter(
+        WiederkehrendeBuchung.empfaenger_id == empfaenger_id
+    ).update({"empfaenger_id": None}, synchronize_session=False)
     db.delete(e)
     db.commit()

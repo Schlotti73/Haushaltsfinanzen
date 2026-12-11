@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, field_validator
@@ -303,6 +303,9 @@ class BuchungOut(OrmBase):
     import_verwendungszweck: Optional[str] = None
     import_empfaenger: Optional[str] = None
     import_iban: Optional[str] = None
+    import_umsatzart: Optional[str] = None
+    import_mandatsreferenz: Optional[str] = None
+    import_referenz: Optional[str] = None
     erstellt_am: datetime
     ist_transfer: bool = False
     gegenbuchung_id: Optional[int] = None
@@ -330,6 +333,9 @@ class BuchungCreate(BaseModel):
     projekt_id: Optional[int] = None
     notiz: Optional[str] = None
     verwendungszweck: Optional[str] = None
+    # Von Hand nachtragbar: Verträge ordnen Lastschriften darüber zu, auch
+    # bei einer selbst angelegten Buchung.
+    import_mandatsreferenz: Optional[str] = None
     status: str = "gebucht"
     quelle: str = "manuell"
     positionen: List[BuchungPositionCreate] = []
@@ -345,6 +351,7 @@ class BuchungUpdate(BaseModel):
     projekt_id: Optional[int] = None
     notiz: Optional[str] = None
     verwendungszweck: Optional[str] = None
+    import_mandatsreferenz: Optional[str] = None
     status: Optional[str] = None
     positionen: Optional[List[BuchungPositionCreate]] = None
 
@@ -724,12 +731,39 @@ class WiederkehrendOut(OrmBase):
     # Die Vorlage als Rate eines Vertrags. 1:n - Strom hat den monatlichen
     # Abschlag und die Jahresabrechnung am selben Vertrag.
     vertrag_id: Optional[int] = None
+    empfaenger_id: Optional[int] = None
+    # Nur in der Liste gefüllt (GET /wiederkehrend): Termin der letzten schon
+    # generierten Buchung, der nächste fällige Termin ab heute und ob für ihn
+    # eine Buchung fehlt. Gerechnet, nicht gespeichert - wie überall, wo ein
+    # Zustand vom heutigen Tag abhängt.
+    geplant_bis: Optional[str] = None
+    naechster_termin: Optional[str] = None
+    luecke: bool = False
+
+
+def _vorlagen_datum(wert: Optional[str]) -> Optional[str]:
+    """ISO-Datum mit plausiblem Jahr.
+
+    Ein Datumsfeld nimmt beim Tippen gern "0026" statt "2026" an. Die Reihe
+    stimmt dann zufällig noch (sie hängt nur an Monat und Tag), aber Liste
+    und Hochrechnung zeigen Unsinn - darum hier abweisen.
+    """
+    if not wert:
+        return wert
+    try:
+        d = date.fromisoformat(wert)
+    except ValueError:
+        raise ValueError("Datum im Format JJJJ-MM-TT erwartet")
+    if not 2000 <= d.year <= 2200:
+        raise ValueError(f"Jahr {d.year} ist kein plausibles Jahr (2000 bis 2200)")
+    return wert
 
 
 class WiederkehrendCreate(BaseModel):
     konto_id: Optional[int] = None
     betrag: float
     empfaenger: Optional[str] = None
+    empfaenger_id: Optional[int] = None
     kategorie_id: Optional[int] = None
     projekt_id: Optional[int] = None
     rhythmus: str
@@ -737,10 +771,16 @@ class WiederkehrendCreate(BaseModel):
     end_datum: Optional[str] = None
     vertrag_id: Optional[int] = None
 
+    @field_validator("start_datum", "end_datum")
+    @classmethod
+    def _datum_pruefen(cls, v):
+        return _vorlagen_datum(v)
+
 
 class WiederkehrendUpdate(BaseModel):
     betrag: Optional[float] = None
     empfaenger: Optional[str] = None
+    empfaenger_id: Optional[int] = None
     kategorie_id: Optional[int] = None
     projekt_id: Optional[int] = None
     rhythmus: Optional[str] = None
@@ -748,6 +788,11 @@ class WiederkehrendUpdate(BaseModel):
     end_datum: Optional[str] = None
     aktiv: Optional[bool] = None
     vertrag_id: Optional[int] = None
+
+    @field_validator("start_datum", "end_datum")
+    @classmethod
+    def _datum_pruefen(cls, v):
+        return _vorlagen_datum(v)
 
 
 class MitziehenEintrag(BaseModel):
@@ -790,6 +835,7 @@ class MitziehenAlt(BaseModel):
     kategorie_id: Optional[int] = None
     konto_id: Optional[int] = None
     empfaenger: Optional[str] = None
+    empfaenger_id: Optional[int] = None
 
 
 class MitziehenPlan(BaseModel):

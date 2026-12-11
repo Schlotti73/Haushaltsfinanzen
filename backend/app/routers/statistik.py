@@ -41,6 +41,21 @@ GEBUCHT_ODER_KUENFTIG_GEPLANT = (
 
 # ── Jahres-/Monatsübersicht ──────────────────────────────────────────────────
 
+@router.get("/jahre")
+def jahre(db: Session = Depends(get_db), _=Depends(get_current_user)) -> list[int]:
+    """Die Jahre, in denen es Buchungen gibt, neueste zuerst – für die Jahresauswahl.
+
+    Das laufende Jahr steht immer dabei, auch wenn noch nichts gebucht ist;
+    sonst fiele die Voreinstellung der Auswahl aus der Liste.
+    """
+    rows = db.execute(text(
+        "SELECT DISTINCT CAST(substr(datum, 1, 4) AS INTEGER) FROM buchungen"
+        " WHERE datum >= '1900' AND datum < '2200'"
+    )).all()
+    alle = {r[0] for r in rows if r[0]} | {date.today().year}
+    return sorted(alle, reverse=True)
+
+
 @router.get("/monatsuebersicht")
 def monatsuebersicht(
     jahr: Optional[int] = None,

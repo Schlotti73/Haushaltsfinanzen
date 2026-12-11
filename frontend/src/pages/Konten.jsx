@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useHilfe } from '../HilfeContext'
 import CurrencyInput from '../components/CurrencyInput'
 import Modal from '../components/Modal'
 import { EyeIcon, EyeOffIcon, PencilIcon } from '../components/icons'
@@ -12,6 +11,7 @@ import { Line } from 'react-chartjs-2'
 import { kontenApi } from '../api'
 import { useAuth } from '../AuthContext'
 import { useConfirm } from '../components/useConfirm'
+import { ChevronIcon } from '../components/AufklappPfeil'
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, LineElement, PointElement, Title, Tooltip, Legend)
 
@@ -131,7 +131,6 @@ function DarlehenDetail({ konto, isAdmin, confirm }) {
   // (die parametrisiert eine Anfangstilgung, die es hier nicht gibt).
   const istEndfaellig = konto.darlehen_art === 'endfaellig'
   const bezeichnung = istEndfaellig ? 'Zwischenfinanzierung' : istKredit ? 'Kredit' : 'Darlehen'
-  const { openHilfe } = useHilfe()
   const [data, setData] = useState(null)
   const [mitSonder, setMitSonder] = useState(true)
   const [sonder, setSonder] = useState([])
@@ -156,7 +155,6 @@ function DarlehenDetail({ konto, isAdmin, confirm }) {
       <div className="card p-4 mt-2">
         <div className="flex items-center justify-between gap-2 mb-2">
           <h3 className="font-semibold">{bezeichnung} – {konto.name}</h3>
-          <button type="button" onClick={() => openHilfe('konten-darlehen')} className="text-xs text-blue-600 hover:underline shrink-0">Hilfe dazu</button>
         </div>
         <p className="text-sm text-gray-500">
           Noch nicht vollständig konfiguriert. Fehlende Angaben: {data.fehlende_parameter.join(', ')}.
@@ -253,7 +251,6 @@ function DarlehenDetail({ konto, isAdmin, confirm }) {
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center gap-2">
           <h3 className="font-semibold">{bezeichnung} – {konto.name}</h3>
-          <button type="button" onClick={() => openHilfe('konten-darlehen')} className="text-xs text-blue-600 hover:underline">Hilfe dazu</button>
         </div>
         {!istEndfaellig && (
           <label className="text-sm flex items-center gap-2">
@@ -378,10 +375,11 @@ function DarlehenDetail({ konto, isAdmin, confirm }) {
       <div className="border-t pt-4">
         <button
           type="button"
-          className="flex items-center gap-2 font-medium text-gray-700"
+          className="flex items-center gap-2 font-medium text-gray-700 min-h-[40px]"
+          aria-expanded={szenarioOffen}
           onClick={() => setSzenarioOffen((v) => !v)}
         >
-          <span>{szenarioOffen ? '▾' : '▸'}</span> Was-wäre-wenn-Simulation
+          <ChevronIcon offen={szenarioOffen} /> Was-wäre-wenn-Simulation
         </button>
         {szenarioOffen && (
           <div className="mt-3 space-y-3">
@@ -514,7 +512,7 @@ function DarlehenDetail({ konto, isAdmin, confirm }) {
           </button>
         </div>
         <div className="overflow-x-auto max-h-96">
-          <table className="min-w-full text-sm">
+          <table className="tabelle-matrix min-w-full text-sm">
             <thead className="text-gray-500 text-xs uppercase border-b sticky top-0 bg-white">
               <tr>
                 <th className="text-left py-1 pr-3">Datum</th>
@@ -708,7 +706,7 @@ export default function Konten() {
       </div>
 
       <div className="card p-0 overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="tabelle-mobil w-full text-sm">
           <thead>
             <tr className="text-left text-xs text-gray-500 border-b bg-gray-50 uppercase tracking-wide">
               <th className="px-3 py-2 font-medium">Name</th>

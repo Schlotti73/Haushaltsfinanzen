@@ -6,7 +6,6 @@ import {
   Title, Tooltip, Legend, Filler,
 } from 'chart.js'
 import { statistikApi, kontenApi, generierungApi } from '../api'
-import { useHilfe } from '../HilfeContext'
 
 ChartJS.register(CategoryScale, LinearScale, LineElement, PointElement, Title, Tooltip, Legend, Filler)
 
@@ -15,7 +14,6 @@ function fmt(n) {
 }
 
 export default function Liquiditaet() {
-  const { openHilfe } = useHilfe()
   const [konten, setKonten] = useState([])
   const [kontoId, setKontoId] = useState('')
   const [monate, setMonate] = useState(12)
@@ -76,7 +74,6 @@ export default function Liquiditaet() {
     <div className="p-6">
       <div className="flex items-center justify-between mb-4 gap-2 flex-wrap">
         <h1 className="text-xl font-bold text-gray-900">Liquiditätsvorschau</h1>
-        <button type="button" onClick={() => openHilfe('wiederkehrend-liquiditaet')} className="text-sm text-blue-600 hover:underline">Hilfe dazu</button>
       </div>
 
       {/* Filter */}

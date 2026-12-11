@@ -128,6 +128,7 @@ export const wiederkehrendApi = {
 
 // ── Statistik ────────────────────────────────────────────────────────────────
 export const statistikApi = {
+  jahre: () => api.get('/statistik/jahre'),
   monats: (params) => api.get('/statistik/monatsuebersicht', { params }),
   jahres: (params) => api.get('/statistik/jahresuebersicht', { params }),
   kategorien: (params) => api.get('/statistik/kategorien', { params }),

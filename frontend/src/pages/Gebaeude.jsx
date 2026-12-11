@@ -10,6 +10,8 @@ import KategorieSelect from '../components/KategorieSelect'
 import Modal from '../components/Modal'
 import { useConfirm } from '../components/useConfirm'
 import { CameraIcon, DrehenIcon, PencilIcon } from '../components/icons'
+import AufklappPfeil, { ChevronIcon } from '../components/AufklappPfeil'
+import { useDokumentAnsicht } from '../components/DokumentAnsicht'
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Legend, Tooltip)
 
@@ -247,7 +249,7 @@ function OffeneAblesungen({ eintraege, onSpringen }) {
         className="flex items-center gap-2 text-sm font-medium text-amber-800 w-full text-left"
         onClick={() => setEingeklappt((e) => !e)}
       >
-        <span className="text-gray-500">{eingeklappt ? '▸' : '▾'}</span>
+        <ChevronIcon offen={!eingeklappt} className="w-4 h-4 text-gray-500" />
         {jahre === 1 ? 'Eine Jahresablesung fehlt' : `${jahre} Jahresablesungen fehlen`}
         <span className="font-normal text-amber-700">
           bei {eintraege.length === 1 ? 'einem Zähler' : `${eintraege.length} Zählern`}
@@ -419,7 +421,7 @@ function Uebersicht({ daten }) {
       </div>
 
       <div className="card p-0 overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="tabelle-matrix w-full text-sm">
           <thead>
             <tr className="text-left text-gray-500 border-b bg-gray-50 text-xs uppercase tracking-wide">
               <th className="px-3 py-2 font-medium">Zähler</th>
@@ -518,7 +520,7 @@ function ZaehlerBereich({ gebaeudeId, zaehler, kategorien, istAdmin, confirm, of
       )}
 
       <div className="card p-0 overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="tabelle-mobil w-full text-sm">
           <thead>
             <tr className="text-left text-gray-500 border-b bg-gray-50 text-xs uppercase tracking-wide">
               <th className="px-3 py-2 font-medium">Zähler</th>
@@ -541,7 +543,7 @@ function ZaehlerBereich({ gebaeudeId, zaehler, kategorien, istAdmin, confirm, of
                   onClick={() => setOffen(offen === z.id ? null : z.id)}
                 >
                   <td className="px-3 py-2 whitespace-nowrap font-medium">
-                    <span className="text-gray-400 mr-1">{offen === z.id ? '▾' : '▸'}</span>
+                    <AufklappPfeil offen={offen === z.id} onClick={() => setOffen(offen === z.id ? null : z.id)} label={z.name} className="mr-1" />
                     {z.name}
                   </td>
                   <td className="px-3 py-2 text-gray-500 whitespace-nowrap">{z.seriennummer || '–'}</td>
@@ -609,6 +611,7 @@ function ZaehlerBereich({ gebaeudeId, zaehler, kategorien, istAdmin, confirm, of
 }
 
 function Ablesungen({ zaehler, istAdmin, onAenderung, confirm }) {
+  const { zeige, ansicht } = useDokumentAnsicht()
   const [liste, setListe] = useState([])
   const [neu, setNeu] = useState({ datum: new Date().toISOString().slice(0, 10), stand: '', art: 'jahr' })
   const [hinweis, setHinweis] = useState(null)
@@ -754,7 +757,7 @@ function Ablesungen({ zaehler, istAdmin, onAenderung, confirm }) {
         </div>
       )}
 
-      <table className="w-full text-sm">
+      <table className="tabelle-mobil w-full text-sm">
         <thead>
           <tr className="text-left text-gray-500 text-xs uppercase">
             <th className="py-1 font-medium">Datum</th>
@@ -806,14 +809,14 @@ function Ablesungen({ zaehler, istAdmin, onAenderung, confirm }) {
               <td className="py-1 pr-2">
                 {a.foto_id ? (
                   <div className="flex items-center gap-1">
-                    <a href={belegeApi.dateUrlAblesung(a.id, a.foto_id, fotoStand)} target="_blank" rel="noreferrer"
-                       title="Foto in voller Größe öffnen">
+                    <button type="button" title="Foto in voller Größe öffnen"
+                       onClick={() => zeige({ url: belegeApi.dateUrlAblesung(a.id, a.foto_id, fotoStand), dateiname: `Zählerstand ${a.datum}.jpg`, info: `Ablesung vom ${a.datum}` })}>
                       <img
                         src={belegeApi.dateUrlAblesung(a.id, a.foto_id, fotoStand)}
                         alt={`Zählwerk am ${a.datum}`}
                         className="w-14 h-9 object-cover rounded border border-gray-200"
                       />
-                    </a>
+                    </button>
                     {istAdmin && (
                       <button className="text-gray-400 hover:text-red-600 px-1" title="Foto löschen"
                               onClick={() => fotoLoeschen(a)}>×</button>
@@ -861,6 +864,7 @@ function Ablesungen({ zaehler, istAdmin, onAenderung, confirm }) {
           {liste.length === 0 && <tr><td colSpan={7} className="py-2 text-gray-400">Noch keine Ablesungen</td></tr>}
         </tbody>
       </table>
+      {ansicht}
     </div>
   )
 }
@@ -1318,7 +1322,7 @@ function Nebenkosten({ gebaeudeId, daten, zaehler, kategorien, istAdmin, onAende
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="tabelle-matrix w-full text-sm">
               <thead>
                 <tr className="text-left text-gray-500 border-b bg-gray-50 text-xs uppercase tracking-wide">
                   <th className="px-3 py-2 font-medium">Zähler</th>
@@ -1378,7 +1382,7 @@ function Nebenkosten({ gebaeudeId, daten, zaehler, kategorien, istAdmin, onAende
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="tabelle-matrix w-full text-sm">
               <thead>
                 <tr className="text-left text-gray-500 border-b bg-gray-50 text-xs uppercase tracking-wide">
                   <th className="px-3 py-2 font-medium">Kategorie</th>
@@ -1633,6 +1637,7 @@ function LoeschDialog({ gebaeude, onClose, onGeloescht }) {
 }
 
 function Fotos({ gebaeudeId, confirm }) {
+  const { zeige, ansicht } = useDokumentAnsicht()
   const [fotos, setFotos] = useState([])
   const [laedtHoch, setLaedtHoch] = useState(false)
   const [fehler, setFehler] = useState(null)
@@ -1683,13 +1688,14 @@ function Fotos({ gebaeudeId, confirm }) {
         <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
           {fotos.map((f) => (
             <div key={f.id} className="relative group">
-              <a href={belegeApi.dateUrlGebaeude(gebaeudeId, f.id)} target="_blank" rel="noreferrer">
+              <button type="button" className="block w-full" title={f.dateiname}
+                      onClick={() => zeige({ url: belegeApi.dateUrlGebaeude(gebaeudeId, f.id), dateiname: f.dateiname })}>
                 <img
                   src={belegeApi.dateUrlGebaeude(gebaeudeId, f.id)}
                   alt={f.dateiname}
                   className="w-full h-32 object-cover rounded border border-gray-200"
                 />
-              </a>
+              </button>
               <button
                 className="absolute top-1 right-1 bg-red-600 text-white rounded px-2 text-sm
                            opacity-0 group-hover:opacity-100 focus:opacity-100 transition"
@@ -1700,6 +1706,7 @@ function Fotos({ gebaeudeId, confirm }) {
           ))}
         </div>
       )}
+      {ansicht}
     </div>
   )
 }

@@ -6,6 +6,7 @@ import {
 import { useConfirm } from '../components/useConfirm'
 import KategorieSelect from '../components/KategorieSelect'
 import { PencilIcon } from '../components/icons'
+import { useDokumentAnsicht } from '../components/DokumentAnsicht'
 
 function fmt(n) {
   return new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n ?? 0)
@@ -319,6 +320,7 @@ function KuendigungForm({ vertrag, onSave, onCancel }) {
 
 // ── Detailansicht ───────────────────────────────────────────────────────────
 function Detail({ vertrag, raten, kategorien, konten, empfaenger, fahrzeuge, onZurueck, onAendern, onNeuLaden }) {
+  const { zeige, ansicht } = useDokumentAnsicht()
   const { confirm, dialog } = useConfirm()
   const [zahlungen, setZahlungen] = useState([])
   const [dokumente, setDokumente] = useState([])
@@ -457,9 +459,11 @@ function Detail({ vertrag, raten, kategorien, konten, empfaenger, fahrzeuge, onZ
       </div>
 
       <div className="card p-4">
-        <div className="flex items-baseline justify-between gap-3 mb-3">
+        <div className="flex items-center justify-between gap-3 mb-3">
           <p className="font-semibold text-gray-800 text-sm">Stammdaten</p>
-          <button className="text-xs text-blue-600 hover:underline font-medium" onClick={() => setBearbeiten(true)}>Bearbeiten</button>
+          <button className="btn-secondary btn-icon" title="Bearbeiten" aria-label="Stammdaten bearbeiten" onClick={() => setBearbeiten(true)}>
+            <PencilIcon />
+          </button>
         </div>
         <dl className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
           {[
@@ -524,7 +528,7 @@ function Detail({ vertrag, raten, kategorien, konten, empfaenger, fahrzeuge, onZ
             Keine Rate. Der Vertrag zeigt dann nur die Ist-Spalte – richtig, wenn die Kosten jedes Jahr anders ausfallen.
           </p>
         ) : (
-          <table className="min-w-full text-sm">
+          <table className="tabelle-mobil min-w-full text-sm">
             <thead className="bg-gray-50 text-gray-500 text-xs uppercase">
               <tr>
                 <th className="px-4 py-2 text-left">Empfänger</th>
@@ -581,7 +585,7 @@ function Detail({ vertrag, raten, kategorien, konten, empfaenger, fahrzeuge, onZ
             Noch keine Zahlung zugeordnet. Über die Mandatsreferenz geschieht das beim Import von selbst.
           </p>
         ) : (
-          <table className="min-w-full text-sm">
+          <table className="tabelle-mobil min-w-full text-sm">
             <thead className="bg-gray-50 text-gray-500 text-xs uppercase">
               <tr>
                 <th className="px-4 py-2 text-left">Datum</th>
@@ -628,10 +632,10 @@ function Detail({ vertrag, raten, kategorien, konten, empfaenger, fahrzeuge, onZ
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {dokumente.map(d => (
               <div key={d.id} className="flex items-center gap-2 border rounded-md p-2">
-                <a href={belegeApi.dateUrlVertrag(vertrag.id, d.id)} target="_blank" rel="noreferrer"
-                   className="flex-1 min-w-0 text-[13px] font-medium truncate" title={d.dateiname}>
+                <button type="button" onClick={() => zeige({ url: belegeApi.dateUrlVertrag(vertrag.id, d.id), dateiname: d.dateiname })}
+                   className="flex-1 min-w-0 text-left text-[13px] font-medium truncate text-blue-700 hover:underline" title={d.dateiname}>
                   {d.dateiname}
-                </a>
+                </button>
                 <button className="text-gray-400 hover:text-red-600 text-lg leading-none"
                         title="Löschen" aria-label="Löschen" onClick={() => dokumentLoeschen(d)}>×</button>
               </div>
@@ -640,6 +644,7 @@ function Detail({ vertrag, raten, kategorien, konten, empfaenger, fahrzeuge, onZ
         )}
       </div>
       {dialog}
+      {ansicht}
     </div>
   )
 }
@@ -1019,7 +1024,7 @@ export default function Vertraege() {
               : 'Keine Treffer in diesem Filter.'}
           </div>
         ) : (
-          <table className="min-w-full text-sm">
+          <table className="tabelle-mobil min-w-full text-sm">
             <thead className="bg-gray-50 text-gray-500 text-xs uppercase">
               <tr>
                 <th className="px-4 py-2 text-left">Vertrag</th>

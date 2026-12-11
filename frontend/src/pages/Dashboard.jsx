@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { erinnerungenApi, kontenApi, buchungenApi, einstellungenApi } from '../api'
+import { ChevronIcon } from '../components/AufklappPfeil'
 
 function fmt(n) {
   return new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n)
@@ -352,7 +353,7 @@ function Erinnerungen({ eintraege }) {
           title={eingeklappt ? 'Aufklappen' : 'Zuklappen'}
           onClick={() => setEingeklappt((e) => !e)}
         >
-          {eingeklappt ? '▸' : '▾'}
+          <ChevronIcon offen={!eingeklappt} />
         </button>
         <button
           type="button"

@@ -3,9 +3,10 @@ import { useSearchParams } from 'react-router-dom'
 import { useHilfe } from '../HilfeContext'
 import { haushaltsbuchApi, importPdfApi, kontenApi } from '../api'
 import { auswaehlbareKonten } from '../kontoAuswahl'
-import Modal from '../components/Modal'
 import { useConfirm } from '../components/useConfirm'
 import { EyeIcon } from '../components/icons'
+import { ChevronIcon } from '../components/AufklappPfeil'
+import DokumentAnsicht, { istHandy } from '../components/DokumentAnsicht'
 
 function fmt(n) {
   return new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n)
@@ -340,6 +341,15 @@ export default function Import() {
     }
   }
 
+  // Auf dem Handy zeigt ein iframe kein PDF – dort gleich der Anzeiger des Geräts.
+  const auszugZeigen = (a) => {
+    if (a.dateiname.toLowerCase().endsWith('.pdf') && istHandy()) {
+      window.open(importPdfApi.auszugDateiUrl(a.id), '_blank', 'noopener')
+      return
+    }
+    setAuszugAnsicht(a)
+  }
+
   const auszugLoeschen = async (a) => {
     const frage = a.anzahl_buchungen > 0
       ? `Auszug „${a.dateiname}“ aus dem Archiv löschen? Die importierten Buchungen bleiben erhalten, sie verlieren nur den Verweis auf diesen Auszug.`
@@ -476,7 +486,6 @@ export default function Import() {
     <div className="p-6 space-y-4">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <h2 className="text-xl font-bold">Kontoauszug importieren</h2>
-        <button type="button" onClick={() => openHilfe('pdf-import')} className="text-sm text-blue-600 hover:underline">Hilfe dazu</button>
       </div>
 
       {/* Upload-Formular */}
@@ -942,7 +951,7 @@ export default function Import() {
           )}
 
           <div className="card p-0 overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="tabelle-mobil w-full text-sm">
               <thead>
                 <tr className="text-left text-xs text-gray-500 border-b bg-gray-50 uppercase tracking-wide">
                   <th className="px-3 py-2 w-8">
@@ -1046,10 +1055,12 @@ export default function Import() {
                               <button
                                 type="button"
                                 title="Vorhandene Buchungen anzeigen"
+                                aria-label="Vorhandene Buchungen anzeigen"
+                                aria-expanded={istExpandiert}
                                 onClick={e => toggleExpandiert(b.import_hash, e)}
                                 className="btn-secondary btn-icon-sm"
                               >
-                                {istExpandiert ? '▲' : '▼'}
+                                <ChevronIcon offen={istExpandiert} />
                               </button>
                             )}
                           </span>
@@ -1162,7 +1173,7 @@ export default function Import() {
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="min-w-full text-sm">
+              <table className="tabelle-mobil min-w-full text-sm">
                 <thead className="text-xs uppercase text-gray-500 border-b">
                   <tr>
                     <th className="text-left py-2 pr-3">Zeitraum</th>
@@ -1192,7 +1203,7 @@ export default function Import() {
                           title={zu ? 'Aufklappen' : 'Zuklappen'}
                           onClick={() => jahrUmschalten(g.jahr)}
                         >
-                          {zu ? '▸' : '▾'}
+                          <ChevronIcon offen={!zu} />
                         </button>
                         <button
                           type="button"
@@ -1238,7 +1249,7 @@ export default function Import() {
                         <button
                           type="button"
                           className="text-blue-600 hover:underline text-left"
-                          onClick={() => setAuszugAnsicht(a)}
+                          onClick={() => auszugZeigen(a)}
                         >
                           {a.dateiname}
                         </button>
@@ -1255,7 +1266,7 @@ export default function Import() {
                           className="btn-secondary btn-icon mr-1"
                           title="Anzeigen"
                           aria-label="Anzeigen"
-                          onClick={() => setAuszugAnsicht(a)}
+                          onClick={() => auszugZeigen(a)}
                         >
                           <EyeIcon className="w-4 h-4" />
                         </button>
@@ -1339,43 +1350,20 @@ export default function Import() {
         </div>
       )}
 
-      {/* Anzeige im eingebetteten PDF-Viewer des Browsers. Der Endpunkt liefert
-          Content-Disposition "inline", sonst würde stattdessen ein Download
-          starten. */}
+      {/* Gemeinsame Dokument-Ansicht (components/DokumentAnsicht). Ein PDF
+          zeigt der Browser selbst – der Endpunkt liefert "inline". Eine CSV
+          kommt im iframe als eine Spalte Rohtext an, deshalb zeichnet diese
+          Seite die Tabelle selbst und reicht sie als Inhalt hinein. */}
       {auszugAnsicht && (
-        <Modal
+        <DokumentAnsicht
           onClose={() => setAuszugAnsicht(null)}
-          title={auszugAnsicht.dateiname}
-          maxWidth="max-w-5xl"
-          footer={
-            <div className="flex justify-between items-center gap-3">
-              <span className="text-xs text-gray-500">
-                {auszugAnsicht.zeitraum_von
-                  ? `${auszugAnsicht.zeitraum_von} – ${auszugAnsicht.zeitraum_bis}`
-                  : 'Kein Zeitraum erkannt'}
-                {auszugAnsicht.bank ? ` · ${auszugAnsicht.bank}` : ''}
-                {` · ${auszugAnsicht.anzahl_buchungen} Zeilen`}
-              </span>
-              <a
-                href={importPdfApi.auszugDateiUrl(auszugAnsicht.id)}
-                download={auszugAnsicht.dateiname}
-                className="btn-secondary"
-              >
-                Herunterladen
-              </a>
-            </div>
-          }
+          doc={{
+            url: importPdfApi.auszugDateiUrl(auszugAnsicht.id),
+            dateiname: auszugAnsicht.dateiname,
+            info: `${auszugAnsicht.zeitraum_von ? `${auszugAnsicht.zeitraum_von} – ${auszugAnsicht.zeitraum_bis}` : 'Kein Zeitraum erkannt'}${auszugAnsicht.bank ? ` · ${auszugAnsicht.bank}` : ''} · ${auszugAnsicht.anzahl_buchungen} Zeilen`,
+          }}
         >
-          {/* Nur PDFs rendert der Browser selbst. Eine CSV kommt im iframe als
-              eine Spalte Rohtext an, deshalb holt sie das Frontend zerlegt und
-              zeichnet die Tabelle selbst. */}
-          {auszugAnsicht.dateiname.toLowerCase().endsWith('.pdf') ? (
-            <iframe
-              src={importPdfApi.auszugDateiUrl(auszugAnsicht.id)}
-              title={auszugAnsicht.dateiname}
-              className="w-full h-[70vh] border rounded"
-            />
-          ) : tabelleFehler ? (
+          {auszugAnsicht.dateiname.toLowerCase().endsWith('.pdf') ? undefined : tabelleFehler ? (
             <p className="text-sm text-red-700 py-8 text-center">
               {tabelleFehler} Über „Herunterladen“ lässt sich die Datei öffnen.
             </p>
@@ -1402,7 +1390,7 @@ export default function Import() {
               )}
 
               <div className="overflow-auto max-h-[60vh] border rounded">
-                <table className="text-xs whitespace-nowrap">
+                <table className="tabelle-matrix text-xs whitespace-nowrap">
                   <thead className="sticky top-0 bg-gray-100">
                     <tr>
                       <th className="px-2 py-1 text-right text-gray-400 font-normal border-b">#</th>
@@ -1437,7 +1425,7 @@ export default function Import() {
               </div>
             </div>
           )}
-        </Modal>
+        </DokumentAnsicht>
       )}
 
       {dialog}

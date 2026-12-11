@@ -18,6 +18,55 @@ findet das Skript den Abschnitt nicht.
 Versionen bis v0.6.1 stehen als Releases im archivierten
 [Paket-Repository](https://github.com/Schlotti73/Haushaltsfinanz-Releases/releases).
 
+## v0.9.0 — 2026-12-11
+
+**Wiederkehrend: sehen, wo die nächste Zahlung fehlt.**
+
+- Neue Spalte „Geplant bis": der Termin der letzten schon erzeugten Buchung.
+  Rot nur, wenn für den nächsten fälligen Termin keine Buchung da ist – dann
+  fehlt diese Zahlung in der Liquidität. Dazu der Filter „Nur mit Lücke".
+- Der Empfänger kommt aus den Empfänger-Stammdaten, nicht mehr als freier
+  Text; ein fehlender lässt sich direkt anlegen. Geplante und neu erzeugte
+  Buchungen erben ihn. Beim Update werden bestehende Vorlagen einmal über den
+  Namen verknüpft, wo genau ein Stammsatz passt; die übrigen zeigen „nur Text"
+  und werden beim nächsten Bearbeiten ausgewählt.
+- Neu und Bearbeiten öffnen einen Dialog. Nach dem Speichern folgt bei Bedarf
+  der Mitziehen-Dialog – nie zwei übereinander.
+- Auch inaktive Vorlagen stehen in der Liste (abgeblendet).
+- Start- und Enddaten mit zweistelligem Jahr („0026") werden beim Update auf
+  20xx gesetzt; das Formular nimmt nur noch Jahre ab 2000 an.
+
+**Haushaltsbuch: doppelt gezählte Einkäufe bereinigt.** War ein Kassenzettel
+erfasst und derselbe Einkauf später per Kontoauszug importiert, ohne dass beide
+abgeglichen wurden, zählte er zweimal in Saldo und Statistik. Das Update gleicht
+solche Paare jetzt selbst ab – aber nur, wenn Konto, Datum und Betrag genau
+übereinstimmen und es keinen zweiten Kandidaten gibt. Der Eintrag hängt danach
+an der Bank-Buchung, die doppelte Buchung entfällt; Positionen und Fotos
+bleiben. Alles Unklare bleibt offen in der Abgleich-Ansicht.
+
+**Kleinigkeiten, die im Alltag stören.**
+
+- Statistik › Kategorien: alle Kategorien mit Anteil und Summenzeile; im Ring
+  die neun größten, der Rest als „Sonstige". Die Jahresauswahl aller
+  Auswertungen kommt aus den Daten (sie endete bisher fest bei 2026).
+- Buchungsformular: „Erweiterte Daten" statt „Zweck". Verwendungszweck und
+  Mandatsreferenz sind änderbar, IBAN, Umsatzart, Bankreferenz und Empfänger
+  laut Bank nur lesbar, der Kontoauszug öffnet sich über seinen Namen.
+- Dokumente (Verträge, Fahrzeuge, Gebäude, Zählerfotos, Kontoauszüge) öffnen
+  überall in derselben Anzeige statt als Download; auf dem Handy öffnen PDFs
+  in einem neuen Tab.
+- Verträge: Stammdaten bearbeiten über den Stift.
+- Einstellungen: „Über diese Anwendung" steht oben; Import-Regeln sind eine
+  aufklappbare Liste wie die Muster.
+- Ein echter Aufklapp-Pfeil (größere Trefferfläche) ersetzt überall das kleine
+  Textzeichen ▸/▾.
+- Doppelte „Hilfe dazu"-Links, die nur zum selben Abschnitt wie der ?-Knopf
+  führten, sind weg.
+
+**Tabellen auf dem Handy.** Listen werden zu Karten, jede Angabe mit ihrer
+Spaltenüberschrift. Tabellen mit Monaten oder Jahren als Spalten scrollen
+waagerecht, die erste Spalte bleibt stehen.
+
 ## v0.8.0 — 2026-12-11
 
 **Die Hochrechnung rechnet jetzt, was sie zeigt.** Bisher begann sie beim

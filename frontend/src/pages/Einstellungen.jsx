@@ -212,6 +212,10 @@ export default function Einstellungen() {
         </div>
       )}
 
+      {/* Ganz oben: wer hier nachsieht, sucht meist zuerst Version und
+          Herkunft der Anwendung, bevor er etwas einstellt. */}
+      <UeberBereich />
+
       <MfaBereich />
 
       <UpdateBereich />
@@ -550,7 +554,7 @@ export default function Einstellungen() {
           <p className="text-sm text-gray-400">Keine Backups gefunden.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="tabelle-mobil w-full text-sm">
               <thead>
                 <tr className="text-left text-xs text-gray-500 border-b border-gray-100">
                   <th className="pb-2 font-medium">Datum</th>
@@ -624,10 +628,6 @@ export default function Einstellungen() {
         )}
       </div>
 
-      {/* Steht bewusst zuletzt: die Karte nennt nur Stammdaten der Anwendung und
-          muss nie gedrueckt werden - sie gehoert nicht ueber MFA, Update und
-          Backup, die man hier tatsaechlich bedient. */}
-      <UeberBereich />
     </div>
   )
 }

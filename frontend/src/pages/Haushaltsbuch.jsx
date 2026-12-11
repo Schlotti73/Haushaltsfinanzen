@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'react'
-import { useHilfe } from '../HilfeContext'
 import { haushaltsbuchApi, geschaefteApi, kontenApi, kategorienApi, belegeApi } from '../api'
 import { useConfirm } from '../components/useConfirm'
 import KategorieSelect from '../components/KategorieSelect'
@@ -16,6 +15,7 @@ import {
   useSortable,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
+import { ChevronIcon } from '../components/AufklappPfeil'
 
 // Kombobox mit früher erfassten Artikel-Bezeichnungen (gleiches Muster wie das
 // Geschäft-Feld) + Hinweis/Rückgängig, falls die OCR-Bezeichnung automatisch
@@ -154,7 +154,6 @@ export default function Haushaltsbuch() {
   const [offenAnzahl, setOffenAnzahl] = useState(0)
   const ladeOffen = () => haushaltsbuchApi.abgleich().then(r => setOffenAnzahl(r.data.length)).catch(() => {})
   useEffect(() => { ladeOffen() }, [])
-  const { openHilfe } = useHilfe()
   const { confirm, dialog } = useConfirm()
   const [konten, setKonten] = useState([])
   const [kategorien, setKategorien] = useState([])
@@ -677,8 +676,6 @@ export default function Haushaltsbuch() {
                     {standardKatName
                       ? <span className="font-medium text-gray-700">{standardKatName}</span>
                       : <span className="text-amber-600">keine Standard-Kategorie (Geschäft wählen/setzen)</span>}
-                    {' · '}
-                    <button type="button" onClick={() => openHilfe('haushaltsbuch')} className="text-blue-600 hover:underline">Hilfe dazu</button>
                   </div>
                 )}
                 {restBetrag < -0.005 && (
@@ -889,7 +886,7 @@ export default function Haushaltsbuch() {
                         className="text-xs text-gray-500 hover:text-gray-700 flex items-center gap-1"
                         onClick={() => setOcrRohtextAn(v => !v)}
                       >
-                        {ocrRohtextAn ? '▲' : '▼'} Kassenzettel-Text {ocrRohtextAn ? 'ausblenden' : 'anzeigen'}
+                        <ChevronIcon offen={ocrRohtextAn} className="w-3.5 h-3.5" /> Kassenzettel-Text {ocrRohtextAn ? 'ausblenden' : 'anzeigen'}
                       </button>
                       {ocrRohtextAn && (
                         <div className="mt-2 flex gap-2">
@@ -1166,7 +1163,7 @@ export default function Haushaltsbuch() {
                 onClick={() => setOcrRohtextAn(v => !v)}
               >
                 <span>Kassenzettel-Text {ocrRohtextAn ? 'ausblenden' : 'anzeigen'}</span>
-                <span className="text-gray-400 text-xs">{ocrRohtextAn ? '▲' : '▼'}</span>
+                <ChevronIcon offen={ocrRohtextAn} className="w-4 h-4 text-gray-400" />
               </button>
               {ocrRohtextAn && (
                 <div className="mt-2">

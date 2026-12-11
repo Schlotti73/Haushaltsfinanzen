@@ -22,6 +22,18 @@ function fmt(n) {
   return new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n)
 }
 
+// Jahresauswahl aus den Daten statt einer festen Liste: die alte Liste endete
+// 2026 und hätte zum Jahreswechsel das neue Jahr nicht mehr angeboten.
+let jahreCache = null
+function useJahre() {
+  const [jahre, setJahre] = useState(jahreCache ?? [new Date().getFullYear()])
+  useEffect(() => {
+    if (jahreCache) return
+    statistikApi.jahre().then(r => { jahreCache = r.data; setJahre(r.data) })
+  }, [])
+  return jahre
+}
+
 function TabBtn({ active, onClick, children }) {
   return (
     <button
@@ -40,6 +52,7 @@ function TabBtn({ active, onClick, children }) {
 // ── Monatsübersicht ───────────────────────────────────────────────────────────
 
 function MonatsChart() {
+  const jahre = useJahre()
   const [daten, setDaten] = useState([])
   const [jahr, setJahr] = useState(new Date().getFullYear())
 
@@ -69,11 +82,11 @@ function MonatsChart() {
       <div className="flex items-center gap-3 mb-4">
         <h2 className="font-semibold text-gray-800">Monatsübersicht</h2>
         <select
-          className="input py-1 text-sm"
+          className="input w-auto py-1 text-sm"
           value={jahr}
           onChange={e => setJahr(Number(e.target.value))}
         >
-          {[2017,2018,2019,2020,2021,2022,2023,2024,2025,2026].map(y => (
+          {jahre.map(y => (
             <option key={y} value={y}>{y}</option>
           ))}
         </select>
@@ -157,6 +170,7 @@ function JahresChart() {
 // ── Kategorien-Auswertung ─────────────────────────────────────────────────────
 
 function KategorienChart() {
+  const jahre = useJahre()
   const [daten, setDaten] = useState([])
   const [jahr, setJahr] = useState(new Date().getFullYear())
 
@@ -164,19 +178,28 @@ function KategorienChart() {
     statistikApi.kategorien({ jahr, nur_ausgaben: true }).then(r => setDaten(r.data))
   }, [jahr])
 
-  // Nur Top-15 im Donut
-  const top = [...daten].sort((a, b) => a.summe - b.summe).slice(0, 15)
+  // Alle Kategorien in der Tabelle, im Donut nur die größten – der Rest wird
+  // dort zu "Sonstige", sonst zerfällt der Ring in unlesbare Splitter.
+  const sortiert = [...daten].sort((a, b) => a.summe - b.summe)
+  const gesamt = sortiert.reduce((n, r) => n + r.summe, 0)
+  const anteil = (x) => (gesamt ? (x / gesamt) * 100 : 0)
+  const ANZAHL_RING = 9
+  const ring = sortiert.length > ANZAHL_RING + 1
+    ? [...sortiert.slice(0, ANZAHL_RING), {
+        kategorie: `Sonstige (${sortiert.length - ANZAHL_RING})`,
+        summe: sortiert.slice(ANZAHL_RING).reduce((n, r) => n + r.summe, 0),
+      }]
+    : sortiert
   const colors = [
     '#ef4444','#f97316','#eab308','#22c55e','#14b8a6',
-    '#3b82f6','#8b5cf6','#ec4899','#64748b','#0ea5e9',
-    '#84cc16','#f59e0b','#10b981','#6366f1','#d946ef',
+    '#3b82f6','#8b5cf6','#ec4899','#0ea5e9','#94a3b8',
   ]
 
   const chartData = {
-    labels: top.map(r => r.kategorie),
+    labels: ring.map(r => r.kategorie),
     datasets: [{
-      data: top.map(r => Math.abs(r.summe)),
-      backgroundColor: colors,
+      data: ring.map(r => Math.abs(r.summe)),
+      backgroundColor: ring.map((r, i) => colors[i % colors.length]),
     }],
   }
 
@@ -185,42 +208,54 @@ function KategorienChart() {
       <div className="flex items-center gap-3 mb-4">
         <h2 className="font-semibold text-gray-800">Ausgaben nach Kategorie</h2>
         <select
-          className="input py-1 text-sm"
+          className="input w-auto py-1 text-sm"
           value={jahr}
           onChange={e => setJahr(Number(e.target.value))}
         >
-          {[2017,2018,2019,2020,2021,2022,2023,2024,2025,2026].map(y => (
+          {jahre.map(y => (
             <option key={y} value={y}>{y}</option>
           ))}
         </select>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="max-w-xs mx-auto">
-          {top.length === 0
+        <div className="max-w-xs mx-auto w-full">
+          {ring.length === 0
             ? <p className="text-gray-400 text-sm">Keine Daten</p>
-            : <Doughnut data={chartData} options={{ plugins: { legend: { position: 'right' } } }} />
+            : <Doughnut data={chartData} options={{ plugins: { legend: { position: 'bottom' } } }} />
           }
         </div>
-        <div className="overflow-auto max-h-80">
+        <div className="overflow-x-auto">
           <table className="min-w-full text-sm">
             <thead className="text-gray-500 text-xs uppercase">
               <tr>
                 <th className="text-left py-1">Kategorie</th>
                 <th className="text-left py-1">Gruppe</th>
                 <th className="text-right py-1">Summe</th>
+                <th className="text-right py-1">Anteil</th>
                 <th className="text-right py-1">Anz.</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {daten.map(r => (
-                <tr key={r.kategorie_id} className="odd:bg-white even:bg-gray-50 hover:bg-blue-50">
+              {sortiert.map(r => (
+                <tr key={r.kategorie_id ?? r.kategorie} className="odd:bg-white even:bg-gray-50 hover:bg-blue-50">
                   <td className="py-1">{r.kategorie}</td>
                   <td className="py-1 text-gray-500">{r.obergruppe !== r.kategorie ? r.obergruppe : ''}</td>
-                  <td className="py-1 text-right text-red-500">{fmt(r.summe)}</td>
+                  <td className="py-1 text-right text-red-500 whitespace-nowrap">{fmt(r.summe)}</td>
+                  <td className="py-1 text-right text-gray-600 tabular-nums">{anteil(r.summe).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %</td>
                   <td className="py-1 text-right text-gray-500">{r.anzahl}</td>
                 </tr>
               ))}
             </tbody>
+            {sortiert.length > 0 && (
+              <tfoot>
+                <tr className="border-t-2 border-gray-300 font-semibold">
+                  <td className="py-1" colSpan={2}>Summe</td>
+                  <td className="py-1 text-right text-red-500 whitespace-nowrap">{fmt(gesamt)}</td>
+                  <td className="py-1 text-right">100,0 %</td>
+                  <td className="py-1 text-right text-gray-500">{sortiert.reduce((n, r) => n + r.anzahl, 0)}</td>
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
       </div>
@@ -231,6 +266,7 @@ function KategorienChart() {
 // ── Geschäfte-Auswertung ──────────────────────────────────────────────────────
 
 function GeschaefteChart() {
+  const jahre = useJahre()
   const [daten, setDaten] = useState([])
   const [jahr, setJahr] = useState(new Date().getFullYear())
   // Oberste Ebene: 'geschaeft' oder 'kategorie'. Der Drilldown zeigt jeweils
@@ -276,11 +312,11 @@ function GeschaefteChart() {
       <div className="flex items-center gap-3 mb-2 flex-wrap">
         <h2 className="font-semibold text-gray-800">Ausgaben nach {spalte}</h2>
         <select
-          className="input py-1 text-sm"
+          className="input w-auto py-1 text-sm"
           value={jahr}
           onChange={e => setJahr(Number(e.target.value))}
         >
-          {[2017,2018,2019,2020,2021,2022,2023,2024,2025,2026].map(y => (
+          {jahre.map(y => (
             <option key={y} value={y}>{y}</option>
           ))}
         </select>
@@ -363,6 +399,7 @@ function GeschaefteChart() {
 // ── Soll/Ist-Vergleich ────────────────────────────────────────────────────────
 
 function SollIst() {
+  const jahre = useJahre()
   const [daten, setDaten] = useState([])
   const [jahr, setJahr] = useState(new Date().getFullYear())
 
@@ -375,11 +412,11 @@ function SollIst() {
       <div className="flex items-center gap-3 mb-4">
         <h2 className="font-semibold text-gray-800">Soll / Ist-Vergleich</h2>
         <select
-          className="input py-1 text-sm"
+          className="input w-auto py-1 text-sm"
           value={jahr}
           onChange={e => setJahr(Number(e.target.value))}
         >
-          {[2022,2023,2024,2025,2026].map(y => (
+          {jahre.map(y => (
             <option key={y} value={y}>{y}</option>
           ))}
         </select>
@@ -504,7 +541,7 @@ function Hochrechnung() {
         <h2 className="font-semibold text-gray-800">Hochrechnung: Ergebnis je Monat</h2>
         <label className="flex items-center gap-2 text-sm text-gray-700">
           Vorschau
-          <select className="input py-1 text-sm" value={monate} onChange={e => setMonate(+e.target.value)}>
+          <select className="input w-auto py-1 text-sm" value={monate} onChange={e => setMonate(+e.target.value)}>
             {[6, 12, 18, 24].map(m => <option key={m} value={m}>{m} Monate</option>)}
           </select>
         </label>
@@ -519,7 +556,7 @@ function Hochrechnung() {
       }
       {daten.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-sm">
+          <table className="tabelle-matrix w-full min-w-[560px] text-sm">
             <thead>
               <tr className="border-b border-gray-200 text-left text-xs uppercase text-gray-500">
                 <th className="py-1 pr-2 font-medium">Monat</th>

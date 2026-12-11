@@ -160,7 +160,12 @@ def _beleg_antwort(beleg: Beleg) -> FileResponse:
     if not pfad.exists():
         raise HTTPException(404, "Datei nicht gefunden")
     mime = ENDUNG_MIME.get(pfad.suffix.lower(), "application/octet-stream")
-    return FileResponse(str(pfad), media_type=mime, filename=beleg.dateiname)
+    # "inline": der Browser zeigt die Datei an, statt sie herunterzuladen –
+    # sonst bliebe die Dokument-Ansicht im Frontend leer (wie beim Import, siehe
+    # routers/import_pdf.py). Herunterladen geht dort über das download-Attribut.
+    return FileResponse(
+        str(pfad), media_type=mime, filename=beleg.dateiname, content_disposition_type="inline"
+    )
 
 
 def _beleg_entfernen(db: Session, beleg: Beleg) -> dict:

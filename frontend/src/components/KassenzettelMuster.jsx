@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { einstellungenApi } from '../api'
 import KategorieSelect from './KategorieSelect'
+import AufklappPfeil from './AufklappPfeil'
 
 // Fehlertext aus einer fehlgeschlagenen API-Antwort. Ohne „detail" (z.B. bei
 // einem 500er, der nur „Internal Server Error" liefert) wenigstens den Status
@@ -115,7 +116,7 @@ export default function KassenzettelMuster() {
                 className="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-gray-50"
                 onClick={() => setAktivId(aktivId === m.id ? null : m.id)}
               >
-                <span className="text-gray-400 text-xs w-4">{aktivId === m.id ? '▾' : '▸'}</span>
+                <AufklappPfeil offen={aktivId === m.id} onClick={() => setAktivId(aktivId === m.id ? null : m.id)} label={m.name} />
                 <span className="font-medium text-sm">{m.name}</span>
                 <span className="font-mono text-xs text-gray-400">{m.geschaeft_key}</span>
                 {m.erkennung_keywords.length === 0 && <span className="badge bg-amber-100 text-amber-800 text-[10px]">keine Keywords</span>}

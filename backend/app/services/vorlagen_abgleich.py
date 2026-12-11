@@ -49,6 +49,7 @@ _QUELLE = {
     "kategorie_id": "kategorie_id",
     "konto_id": "konto_id",
     "empfaenger": "empfaenger",
+    "empfaenger_id": "empfaenger",
 }
 
 _SCHRITT = {"monatlich": 1, "zweimonatlich": 2, "quartal": 3, "jaehrlich": 12}
@@ -332,6 +333,7 @@ def anwenden(
             b.konto_id = wb.konto_id
         if "empfaenger" in felder:
             b.empfaenger = wb.empfaenger
+            b.empfaenger_id = wb.empfaenger_id
         if "termin" in felder:
             if termin not in reihe:
                 uebersprungen += 1
@@ -376,6 +378,7 @@ def anwenden(
                 datum=termin,
                 betrag=wb.betrag,
                 empfaenger=wb.empfaenger,
+                empfaenger_id=wb.empfaenger_id,
                 kategorie_id=wb.kategorie_id,
                 projekt_id=wb.projekt_id,
                 status="geplant",

@@ -66,7 +66,7 @@ export default function Empfaenger() {
 
       {/* Tabelle */}
       <div className="card p-0 overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="tabelle-mobil w-full text-sm">
           <thead>
             <tr className="text-left text-xs text-gray-500 border-b bg-gray-50 uppercase tracking-wide">
               <th className="px-3 py-2 font-medium">Name</th>

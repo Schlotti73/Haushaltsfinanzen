@@ -161,6 +161,11 @@ class WiederkehrendeBuchung(Base):
     konto_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("konten.id", ondelete="SET NULL"))
     betrag: Mapped[float] = mapped_column(Float, nullable=False)
     empfaenger: Mapped[Optional[str]] = mapped_column(String)
+    # Der Stammsatz zum Namen. `empfaenger` bleibt als Text daneben stehen: er
+    # ist, was die generierten Buchungen tragen, und bei alten Vorlagen ohne
+    # passenden Stammsatz die einzige Angabe. Ohne FK in migrierten DBs, wie
+    # vertrag_id; das Lösen beim Löschen übernimmt routers/empfaenger.py.
+    empfaenger_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("empfaenger.id", ondelete="SET NULL"))
     kategorie_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("kategorien.id", ondelete="SET NULL"))
     projekt_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("projekte.id", ondelete="SET NULL"))
     rhythmus: Mapped[str] = mapped_column(String, nullable=False)
