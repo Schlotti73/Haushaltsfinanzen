@@ -62,7 +62,7 @@ export default function Einstellungen() {
   const [abgleich, setAbgleich] = useState(ABGLEICH_DEFAULT)
   const [abgleichSpeichern, setAbgleichSpeichern] = useState(false)
   const [dashboard, setDashboard] = useState({
-    finanzsaldo: false, erinnerung_import_tage: 35, erinnerung_vorlauf_monate: 3,
+    finanzsaldo: false, erinnerung_auszug_karenz: 10, erinnerung_vorlauf_monate: 3,
     erinnerung_kuendigung_tage: 60,
     erinnerung_fahrzeug_tage: 60,
     erinnerung_fahrzeug_km: 2000,
@@ -289,18 +289,18 @@ export default function Einstellungen() {
           </p>
           <div className="divide-y divide-gray-100">
             <ErinnerungsZeile
-              label="Konten ohne Kontoauszug-Import"
+              label="Fehlende Kontoauszüge (Rhythmus je Konto)"
               an={dashboard.erinnerung_import_an}
               gesperrt={dashboardSpeichern}
               onSchalter={(v) => speichereDashboard({ erinnerung_import_an: v })}
             >
               <InlineZahl
-                vorsatz="nach" nachsatz="Tagen"
-                wert={dashboard.erinnerung_import_tage}
-                min={1} max={365}
+                vorsatz="Karenz" nachsatz="Tage nach Zeitraumende"
+                wert={dashboard.erinnerung_auszug_karenz}
+                min={0} max={60}
                 gesperrt={dashboardSpeichern || !dashboard.erinnerung_import_an}
                 blass={!dashboard.erinnerung_import_an}
-                onFertig={(v) => speichereDashboard({ erinnerung_import_tage: v })}
+                onFertig={(v) => speichereDashboard({ erinnerung_auszug_karenz: v })}
               />
             </ErinnerungsZeile>
             <ErinnerungsZeile

@@ -26,7 +26,8 @@ TAGE_TOLERANZ = "import_abgleich_tage_toleranz"
 DASHBOARD_FINANZSALDO = "dashboard_finanzsaldo"
 
 # Erinnerungen auf dem Dashboard: ab wann eine Sache als ueberfaellig gilt.
-ERINNERUNG_IMPORT_TAGE = "erinnerung_import_tage"
+ERINNERUNG_IMPORT_TAGE = "erinnerung_import_tage"  # bis v0.7.0, ersetzt durch die Karenz
+ERINNERUNG_AUSZUG_KARENZ = "erinnerung_auszug_karenz"
 ERINNERUNG_VORLAUF_MONATE = "erinnerung_vorlauf_monate"
 ERINNERUNG_KUENDIGUNG_TAGE = "erinnerung_kuendigung_tage"
 
@@ -59,6 +60,7 @@ _DEFAULTS: dict[str, str] = {
     # sofort mahnt. 3 Monate Vorlauf: so viel Zeit bleibt, die geplanten
     # Buchungen nachzuziehen, bevor die Liquiditaetsvorschau duenn wird.
     ERINNERUNG_IMPORT_TAGE: "35",
+    ERINNERUNG_AUSZUG_KARENZ: "10",
     ERINNERUNG_VORLAUF_MONATE: "3",
     # 60 Tage: drei Monate Kuendigungsfrist sind ueblich, und wer erst 30 Tage
     # vor dem Termin erfaehrt, haette schon vor 60 Tagen kuendigen muessen.
@@ -128,9 +130,9 @@ def _zahl(db: Session, schluessel: str, minimum: int, maximum: int) -> int:
     return min(max(wert, minimum), maximum)
 
 
-def erinnerung_import_tage(db: Session) -> int:
-    """Tage ohne Kontoauszug-Import, ab denen das Dashboard erinnert."""
-    return _zahl(db, ERINNERUNG_IMPORT_TAGE, 1, 365)
+def erinnerung_auszug_karenz(db: Session) -> int:
+    """Tage nach Ende eines Auszugs-Zeitraums, bis der Auszug als überfällig gilt."""
+    return _zahl(db, ERINNERUNG_AUSZUG_KARENZ, 0, 60)
 
 
 def erinnerung_vorlauf_monate(db: Session) -> int:

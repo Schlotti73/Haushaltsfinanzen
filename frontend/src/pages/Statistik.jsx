@@ -470,39 +470,79 @@ function Hochrechnung() {
     statistikApi.hochrechnung(monate).then(r => setDaten(r.data.verlauf))
   }, [monate])
 
-  const labels = daten.map(r => r.monat)
+  const MONATE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez']
+  const label = (m) => `${MONATE[Number(m.slice(5, 7)) - 1]} ${m.slice(2, 4)}`
+  // Drei Teile je Monat, gestapelt: Chart.js stapelt positive und negative
+  // Werte getrennt, ein Monat mit Ist im Minus und Rest im Plus wächst also
+  // in beide Richtungen von der Nulllinie aus.
   const chartData = {
-    labels,
+    labels: daten.map(r => label(r.monat)),
     datasets: [
-      {
-        label: 'Ist (gebucht)',
-        data: daten.map(r => r.ist),
-        backgroundColor: 'rgba(59,130,246,0.7)',
-        type: 'bar',
-      },
-      {
-        label: 'Prognose (wiederkehrend)',
-        data: daten.map(r => r.prognose),
-        backgroundColor: 'rgba(234,179,8,0.5)',
-        borderColor: 'rgba(234,179,8,0.9)',
-        type: 'bar',
-      },
+      { label: 'Ist (gebucht)', data: daten.map(r => r.ist), backgroundColor: 'rgba(59,130,246,0.8)', stack: 's' },
+      { label: 'geplante Buchungen', data: daten.map(r => r.geplant), backgroundColor: 'rgba(139,92,246,0.75)', stack: 's' },
+      { label: 'hochgerechnet aus Vorlagen', data: daten.map(r => r.prognose), backgroundColor: 'rgba(251,191,36,0.75)', stack: 's' },
     ],
   }
+  const optionen = {
+    responsive: true,
+    plugins: {
+      legend: { position: 'top' },
+      tooltip: {
+        callbacks: {
+          label: (c) => `${c.dataset.label}: ${fmt(c.raw)}`,
+          footer: (items) => `Ergebnis: ${fmt(daten[items[0].dataIndex]?.summe)}`,
+        },
+      },
+    },
+    scales: { x: { stacked: true }, y: { stacked: true } },
+  }
+  const zelle = (v) => (v == null ? <span className="text-gray-300">–</span> : fmt(v))
 
   return (
-    <div className="card p-4">
-      <div className="flex items-center gap-3 mb-4">
-        <h2 className="font-semibold text-gray-800">Hochrechnung: Ist vs. Prognose</h2>
-        <select className="input py-1 text-sm" value={monate} onChange={e => setMonate(+e.target.value)}>
-          {[6, 12, 18, 24].map(m => <option key={m} value={m}>{m} Monate</option>)}
-        </select>
+    <div className="card p-4 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-semibold text-gray-800">Hochrechnung: Ergebnis je Monat</h2>
+        <label className="flex items-center gap-2 text-sm text-gray-700">
+          Vorschau
+          <select className="input py-1 text-sm" value={monate} onChange={e => setMonate(+e.target.value)}>
+            {[6, 12, 18, 24].map(m => <option key={m} value={m}>{m} Monate</option>)}
+          </select>
+        </label>
       </div>
-      <p className="text-xs text-gray-400 mb-3">Blaue Balken = gebuchte Ist-Werte · Gelbe Balken = Prognose aus wiederkehrenden Buchungen</p>
+      <p className="text-xs text-gray-500">
+        Die letzten drei Monate gebucht, dann der laufende Monat und die folgenden. Geplante Buchungen
+        gehen vor der Rechnung aus den Vorlagen; Transfers zählen nicht mit.
+      </p>
       {daten.length === 0
         ? <p className="text-gray-400 text-sm">Keine Daten</p>
-        : <Bar data={chartData} options={{ responsive: true, plugins: { legend: { position: 'top' } } }} />
+        : <Bar data={chartData} options={optionen} />
       }
+      {daten.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] text-sm">
+            <thead>
+              <tr className="border-b border-gray-200 text-left text-xs uppercase text-gray-500">
+                <th className="py-1 pr-2 font-medium">Monat</th>
+                <th className="py-1 px-2 font-medium text-right">Ist</th>
+                <th className="py-1 px-2 font-medium text-right">Geplant</th>
+                <th className="py-1 px-2 font-medium text-right">Hochgerechnet</th>
+                <th className="py-1 pl-2 font-medium text-right">Ergebnis</th>
+              </tr>
+            </thead>
+            <tbody>
+              {daten.map(r => (
+                <tr key={r.monat} className={`border-b border-gray-100 ${r.art === 'laufend' ? 'bg-blue-50' : ''} ${r.art === 'vergangen' ? 'text-gray-500' : ''}`}>
+                  <td className="py-1 pr-2 font-medium">{label(r.monat)}{r.art === 'laufend' && <span className="ml-1 text-xs font-normal text-blue-700">laufend</span>}</td>
+                  <td className="py-1 px-2 text-right tabular-nums">{zelle(r.ist)}</td>
+                  <td className="py-1 px-2 text-right tabular-nums">{zelle(r.geplant)}</td>
+                  <td className="py-1 px-2 text-right tabular-nums">{zelle(r.prognose)}</td>
+                  <td className={`py-1 pl-2 text-right tabular-nums font-semibold ${r.summe < 0 ? 'text-red-600' : 'text-green-700'}`}>{fmt(r.summe)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   )
 }

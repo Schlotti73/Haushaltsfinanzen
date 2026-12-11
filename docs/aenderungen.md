@@ -18,6 +18,41 @@ findet das Skript den Abschnitt nicht.
 Versionen bis v0.6.1 stehen als Releases im archivierten
 [Paket-Repository](https://github.com/Schlotti73/Haushaltsfinanz-Releases/releases).
 
+## v0.8.0 — 2026-12-11
+
+**Die Hochrechnung rechnet jetzt, was sie zeigt.** Bisher begann sie beim
+ersten Buchungsjahr, die Auswahl „6/12/18/24 Monate" wirkte gar nicht,
+Vorlagen mit „zweimonatlich" fehlten nach dem ersten Termin, und schon
+geplante (vielleicht angepasste) Buchungen wurden übergangen.
+
+- Sie beginnt mit den letzten drei Monaten Ist, dann folgen der laufende Monat
+  und so viele Monate, wie die Auswahl sagt.
+- Je Monat drei Teile übereinander: gebucht, geplante Buchungen und – nur wo
+  noch keine geplante Buchung steht – aus den Vorlagen hochgerechnet. Darunter
+  eine Tabelle mit allen drei Teilen und dem Ergebnis.
+- Transfers zählen nicht mit, überfällige geplante Buchungen auch nicht.
+
+**Fahrzeug: Beiträge fürs Folgejahr.** Die KFZ-Versicherung wird im Herbst
+fürs nächste Jahr bezahlt und fehlte deshalb in ihrem Jahr. Je Kostenart lässt
+sich jetzt „Zahlungen ab Oktober" (Juli bis Dezember) einstellen; solche
+Zahlungen zählen in der Kostenrechnung des Fahrzeugs zum Folgejahr. Die
+Buchung selbst bleibt, wo sie ist. Unter der Tabelle stehen die verschobenen
+Zahlungen mit „→ Jahr".
+
+**Kontoauszüge nach Rhythmus.** Statt einer festen Zahl Tage für alle Konten
+steht jetzt am Konto, wie oft der Auszug kommt: monatlich, alle zwei Monate,
+quartalsweise, halbjährlich, jährlich oder keiner.
+
+- Die Erinnerung auf dem Dashboard nennt die Konten beim Namen, mit dem Datum
+  des letzten Auszugs. Ein Klick öffnet den Import mit dem Konto vorgewählt.
+- Die Konten-Übersicht zeigt je Konto den Stand und ab wann der nächste Auszug
+  fällig ist.
+- In den Einstellungen gibt es dafür eine Karenz in Tagen (Standard 10), sie
+  ersetzt „Tage ohne Import".
+- Beim Update bekommen Konten mit Importen „monatlich", alle anderen
+  „keiner". Konten, die ihren Auszug seltener bekommen, bitte umstellen – sonst
+  mahnen sie zu früh.
+
 ## v0.7.0 — 2026-12-11
 
 **Kartenkäufe aus dem Haushaltsbuch zählen nicht mehr doppelt.** Ein Einkauf

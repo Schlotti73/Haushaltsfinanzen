@@ -33,6 +33,7 @@ export const kontenApi = {
   depotUebersicht: () => api.get('/konten/depot-uebersicht'),
   // Darlehen
   darlehenUebersicht: () => api.get('/konten/darlehen-uebersicht'),
+  auszugStatus: () => api.get('/konten/auszug-status'),
   hochrechnung: (id, mitSonder = true) => api.get(`/konten/${id}/darlehen-hochrechnung`, { params: { mit_sondertilgung: mitSonder } }),
   hochrechnungSzenario: (id, neuerTilgungssatz, zusatzSondertilgungJaehrlich = 0) =>
     api.get(`/konten/${id}/darlehen-hochrechnung-szenario`, {
@@ -485,6 +486,7 @@ export const fahrzeugeApi = {
   kostenkategorieAdd: (id, kategorieId) =>
     api.post(`/fahrzeuge/${id}/kostenkategorien`, null, { params: { kategorie_id: kategorieId } }),
   kostenkategorieDelete: (zuordnungId) => api.delete(`/fahrzeuge/kostenkategorien/${zuordnungId}`),
+  kostenkategorieUpdate: (zuordnungId, daten) => api.patch(`/fahrzeuge/kostenkategorien/${zuordnungId}`, daten),
 }
 
 export const gebaeudeApi = {

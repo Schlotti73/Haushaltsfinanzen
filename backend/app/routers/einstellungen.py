@@ -425,7 +425,8 @@ def put_import_abgleich(
 class DashboardEinstellungen(BaseModel):
     finanzsaldo: bool
     # Schwellen der Erinnerungen. Grenzen wie in app.services.einstellungen.
-    erinnerung_import_tage: int = Field(35, ge=1, le=365)
+    # Kontoauszug: Karenz nach Ende des Zeitraums; der Rhythmus steht am Konto.
+    erinnerung_auszug_karenz: int = Field(10, ge=0, le=60)
     erinnerung_vorlauf_monate: int = Field(3, ge=1, le=24)
     erinnerung_kuendigung_tage: int = Field(60, ge=1, le=365)
     erinnerung_fahrzeug_tage: int = Field(60, ge=1, le=365)
@@ -447,7 +448,7 @@ class DashboardEinstellungen(BaseModel):
 def get_dashboard(db: Session = Depends(get_db), _: Benutzer = Depends(get_current_user)):
     return DashboardEinstellungen(
         finanzsaldo=einst.dashboard_finanzsaldo(db),
-        erinnerung_import_tage=einst.erinnerung_import_tage(db),
+        erinnerung_auszug_karenz=einst.erinnerung_auszug_karenz(db),
         erinnerung_vorlauf_monate=einst.erinnerung_vorlauf_monate(db),
         erinnerung_kuendigung_tage=einst.erinnerung_kuendigung_tage(db),
         erinnerung_ablesungen_an=einst.erinnerung_ablesungen_an(db),
@@ -469,7 +470,7 @@ def put_dashboard(
     _: Benutzer = Depends(require_admin),
 ):
     einst.schreibe(db, einst.DASHBOARD_FINANZSALDO, "1" if body.finanzsaldo else "0")
-    einst.schreibe(db, einst.ERINNERUNG_IMPORT_TAGE, str(body.erinnerung_import_tage))
+    einst.schreibe(db, einst.ERINNERUNG_AUSZUG_KARENZ, str(body.erinnerung_auszug_karenz))
     einst.schreibe(db, einst.ERINNERUNG_VORLAUF_MONATE, str(body.erinnerung_vorlauf_monate))
     einst.schreibe(db, einst.ERINNERUNG_KUENDIGUNG_TAGE, str(body.erinnerung_kuendigung_tage))
     einst.schreibe(db, einst.ERINNERUNG_FAHRZEUG_TAGE, str(body.erinnerung_fahrzeug_tage))

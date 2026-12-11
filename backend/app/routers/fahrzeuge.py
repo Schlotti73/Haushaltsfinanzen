@@ -41,8 +41,9 @@ from app.schemas import (
     FahrzeugKostenkategorieOut, FahrzeugCreate, FahrzeugOut, FahrzeugStandCreate,
     FahrzeugStandOut, FahrzeugTankungCreate, FahrzeugTankungOut, FahrzeugTankungUpdate,
     FahrzeugTerminCreate, FahrzeugTerminOut, FahrzeugTerminUpdate, FahrzeugUebersicht,
-    FahrzeugUpdate, FahrzeugVertragZeile,
+    FahrzeugUpdate, FahrzeugVertragZeile, FahrzeugKostenkategorieUpdate, FahrzeugVerschoben,
 )
+from app.services import kostenjahr
 
 router = APIRouter(prefix="/fahrzeuge", tags=["fahrzeuge"])
 
@@ -226,27 +227,22 @@ def _verbrauch_je_tankung(fahrzeug: Fahrzeug) -> tuple[dict[int, dict], dict[int
 
 
 # ── Kosten ──────────────────────────────────────────────────────────────────
-def _kosten_je_jahr(db: Session, kategorie_ids) -> dict[int, float]:
+def _regeln(zuordnungen) -> dict[int, Optional[int]]:
+    """Kategorie-ID → Folgejahr-Monat der Kostenarten eines Fahrzeugs."""
+    return {k.kategorie_id: k.folgejahr_ab_monat for k in zuordnungen}
+
+
+def _kosten_je_jahr(db: Session, regeln: dict[int, Optional[int]]) -> dict[int, float]:
     """Kosten dieser Kategorien je Jahr, aus den gebuchten Buchungen.
 
     Wie beim Gebäude wird das Vorzeichen gedreht, nicht entfernt: Ausgaben
     stehen negativ in den Buchungen und sind hier positive Kosten, eine
-    Erstattung bleibt eine negative Kostenposition und mindert das Jahr. Ein
-    abs() hier machte aus einer Erstattung eine Ausgabe.
-
-    Nur `status='gebucht'`: geplante Buchungen gehören nicht in eine
-    Kostenrechnung.
+    Erstattung bleibt eine negative Kostenposition und mindert das Jahr.
+    Nur `status='gebucht'`. Die Folgejahr-Regel je Kostenart legt
+    Vorausbeiträge (KFZ-Versicherung im November) ins Jahr, für das sie
+    gelten – gerechnet in services/kostenjahr.py.
     """
-    ids = [k for k in kategorie_ids if k]
-    if not ids:
-        return {}
-    rows = (
-        db.query(func.substr(Buchung.datum, 1, 4), func.sum(Buchung.betrag))
-        .filter(Buchung.kategorie_id.in_(ids), Buchung.status == "gebucht")
-        .group_by(func.substr(Buchung.datum, 1, 4))
-        .all()
-    )
-    return {int(j): round(-(s or 0.0), 2) for j, s in rows if j}
+    return kostenjahr.kosten_je_jahr(db, regeln)
 
 
 def _kategorie_frei(db: Session, kategorie_id: int, fahrzeug_id: int) -> None:
@@ -365,7 +361,7 @@ def _hinaus(db: Session, fahrzeuge: List[Fahrzeug], heute: Optional[date] = None
     for f in fahrzeuge:
         reihe = punkte(f)
         leistung = fahrleistung_je_jahr(reihe)
-        kosten = _kosten_je_jahr(db, [k.kategorie_id for k in f.kostenkategorien])
+        kosten = _kosten_je_jahr(db, _regeln(f.kostenkategorien))
         _, mengen = _verbrauch_je_tankung(f)
         schnitt = km_pro_tag(reihe, heute)
 
@@ -512,6 +508,7 @@ def list_kostenkategorien(
             kategorie_id=k.kategorie_id,
             sortierung=k.sortierung,
             kategorie_name=k.kategorie.name if k.kategorie else None,
+            folgejahr_ab_monat=k.folgejahr_ab_monat,
         )
         for k in sorted(f.kostenkategorien, key=lambda k: (k.sortierung, k.id))
     ]
@@ -544,6 +541,7 @@ def add_kostenkategorie(
             kategorie_id=vorhanden.kategorie_id,
             sortierung=vorhanden.sortierung,
             kategorie_name=kategorie.name,
+            folgejahr_ab_monat=vorhanden.folgejahr_ab_monat,
         )
 
     _kategorie_frei(db, kategorie_id, fahrzeug_id)
@@ -557,6 +555,29 @@ def add_kostenkategorie(
         kategorie_id=k.kategorie_id,
         sortierung=k.sortierung,
         kategorie_name=kategorie.name,
+    )
+
+
+@router.patch("/kostenkategorien/{zuordnung_id}", response_model=FahrzeugKostenkategorieOut)
+def update_kostenkategorie(
+    zuordnung_id: int,
+    body: FahrzeugKostenkategorieUpdate,
+    db: Session = Depends(get_db),
+    _=Depends(require_admin),
+):
+    """Setzt die Folgejahr-Regel einer Kostenart (None = Zahlungsjahr)."""
+    k = db.get(FahrzeugKostenkategorie, zuordnung_id)
+    if not k:
+        raise HTTPException(404, "Nicht gefunden")
+    k.folgejahr_ab_monat = body.folgejahr_ab_monat
+    db.commit()
+    return FahrzeugKostenkategorieOut(
+        id=k.id,
+        fahrzeug_id=k.fahrzeug_id,
+        kategorie_id=k.kategorie_id,
+        sortierung=k.sortierung,
+        kategorie_name=k.kategorie.name if k.kategorie else None,
+        folgejahr_ab_monat=k.folgejahr_ab_monat,
     )
 
 
@@ -890,7 +911,7 @@ def uebersicht(fahrzeug_id: int, db: Session = Depends(get_db), _=Depends(get_cu
 
     je_kategorie: dict[int, dict[int, float]] = {}
     for k in sorted(f.kostenkategorien, key=lambda k: (k.sortierung, k.id)):
-        je_kategorie[k.kategorie_id] = _kosten_je_jahr(db, [k.kategorie_id])
+        je_kategorie[k.kategorie_id] = _kosten_je_jahr(db, {k.kategorie_id: k.folgejahr_ab_monat})
 
     # Die Jahre sind die Vereinigung aus Kosten- und Ablesejahren: eine
     # Reparaturrechnung im Jahr ohne Stand ist eine echte Kostenposition.
@@ -931,6 +952,7 @@ def uebersicht(fahrzeug_id: int, db: Session = Depends(get_db), _=Depends(get_cu
         for v in sorted(f.vertraege, key=lambda v: v.name)
     ]
 
+    namen = {k.kategorie_id: (k.kategorie.name if k.kategorie else None) for k in f.kostenkategorien}
     offen = kraftstoff_offen(fahrzeug_id, 12, db) if f.tankungen_erfassen else []
     kraftstoff_tankungen = None
     kraftstoff_buchungen = None
@@ -963,6 +985,16 @@ def uebersicht(fahrzeug_id: int, db: Session = Depends(get_db), _=Depends(get_cu
         verbrauch_einheit=_EINHEIT.get(f.antrieb),
         vertraege=vertraege,
         kraftstoff_buchungen=kraftstoff_buchungen,
+        verschoben=[
+            FahrzeugVerschoben(
+                buchung_id=b.id,
+                datum=b.datum,
+                betrag=b.betrag,
+                kategorie=namen.get(b.kategorie_id),
+                jahr=kostenjahr.kostenjahr(b.datum, _regeln(f.kostenkategorien).get(b.kategorie_id)),
+            )
+            for b in kostenjahr.verschobene(db, _regeln(f.kostenkategorien), heute.year - 1)
+        ],
         kraftstoff_tankungen=kraftstoff_tankungen,
         kraftstoff_offen_anzahl=len(offen),
     )

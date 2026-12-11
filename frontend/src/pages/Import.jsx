@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useHilfe } from '../HilfeContext'
 import { haushaltsbuchApi, importPdfApi, kontenApi } from '../api'
 import { auswaehlbareKonten } from '../kontoAuswahl'
@@ -131,8 +132,18 @@ export default function Import() {
     }
   }
 
+  const [suchParameter] = useSearchParams()
+
   useEffect(() => {
-    kontenApi.list(false).then(r => setKonten(r.data))
+    kontenApi.list(false).then(r => {
+      setKonten(r.data)
+      // Vom Dashboard aus ("Konto X → Import") ist das Konto vorgewählt.
+      const vorwahl = suchParameter.get('konto')
+      if (vorwahl && r.data.some(k => String(k.id) === vorwahl)) {
+        setKontoId(vorwahl)
+        ladeAuszuege(vorwahl)
+      }
+    })
   }, [])
 
   // Die Tabelle erst holen, wenn ein Auszug wirklich angesehen wird - nicht

@@ -8,7 +8,9 @@ from sqlalchemy.orm import Session
 from app.auth import get_current_user, require_admin
 from app.database import get_db
 from app.models import Buchung, Konto, Sondertilgung
+from app.services import auszug_status
 from app.schemas import (
+    KontoAuszugStatus,
     KontoCreate,
     KontoOut,
     KontoUpdate,
@@ -167,6 +169,12 @@ def depot_uebersicht(db: Session = Depends(get_db), _=Depends(get_current_user))
             ),
         })
     return zeilen
+
+
+@router.get("/auszug-status", response_model=list[KontoAuszugStatus])
+def auszug_status_liste(db: Session = Depends(get_db), _=Depends(get_current_user)):
+    """Stand und Fälligkeit der Kontoauszüge je aktivem Konto."""
+    return auszug_status.status_je_konto(db)
 
 
 @router.get("/{konto_id}", response_model=KontoOut)

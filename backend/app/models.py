@@ -44,6 +44,9 @@ class Konto(Base):
     startdatum: Mapped[Optional[str]] = mapped_column(String)
     aktiv: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     sortierung: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Monate zwischen zwei Kontoauszügen (0 = keiner erwartet). Danach richtet
+    # sich die Dashboard-Erinnerung, siehe routers/erinnerungen.py.
+    kontoauszug_rhythmus: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     # Optimierung Modul "Konten": Annuitäten-Darlehen (typ='darlehen') bzw. Ratenkredit (typ='kredit').
     # Beide rechnen mit derselben Annuität; beim Ratenkredit gibt statt tilgungssatz die
     # laufzeit_monate die Rate vor, zinsbindung_jahre/vollauszahlung_datum bleiben ungenutzt.
@@ -1008,6 +1011,9 @@ class FahrzeugKostenkategorie(Base):
         Integer, ForeignKey("kategorien.id", ondelete="CASCADE"), nullable=False
     )
     sortierung: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Zahlungen ab diesem Monat zählen zum Folgejahr (Vorausbeitrag), siehe
+    # services/kostenjahr.py. NULL = das Jahr der Zahlung.
+    folgejahr_ab_monat: Mapped[Optional[int]] = mapped_column(Integer)
 
     fahrzeug: Mapped["Fahrzeug"] = relationship("Fahrzeug", back_populates="kostenkategorien")
     kategorie: Mapped["Kategorie"] = relationship("Kategorie")

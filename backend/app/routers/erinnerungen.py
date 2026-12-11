@@ -34,7 +34,8 @@ from app.models import Buchung, Konto, WiederkehrendeBuchung
 from app.routers.gebaeude import sammle_offene_ablesungen
 from app.routers.fahrzeuge import sammle_offene_staende, sammle_termine
 from app.routers.vertraege import sammle_fristen
-from app.schemas import Erinnerung
+from app.schemas import Erinnerung, ErinnerungEintrag
+from app.services import auszug_status
 from app.services import einstellungen as einst
 
 router = APIRouter(prefix="/erinnerungen", tags=["erinnerungen"])
@@ -57,30 +58,39 @@ def _ablesungen(db: Session) -> Erinnerung | None:
 
 
 def _import_faellig(db: Session, heute: date) -> Erinnerung | None:
-    """Konten, deren letzter Kontoauszug-Import zu lange her ist.
+    """Konten, deren nächster Kontoauszug nach ihrem Rhythmus überfällig ist.
 
-    Nur Konten, die ueberhaupt schon einmal per PDF befuellt wurden - sonst
-    mahnt die Liste ewig fuer Konten, die von Hand gefuehrt werden.
+    Die Regel steht in services/auszug_status.py. Die Konten werden beim
+    Namen genannt (bis zu fünf), jedes mit einem Link auf den Import, in dem
+    es vorgewählt ist.
     """
-    grenze = (heute - relativedelta(days=einst.erinnerung_import_tage(db))).isoformat()
-    letzte = (
-        db.query(Buchung.konto_id, func.max(Buchung.datum))
-        .filter(Buchung.quelle == "import")
-        .group_by(Buchung.konto_id)
-        .all()
-    )
-    aktive = {k.id for k in db.query(Konto).filter(Konto.aktiv == True).all()}
-    rueckstaendig = [k for k, letztes in letzte if k in aktive and letztes < grenze]
+    rueckstaendig = [s for s in auszug_status.status_je_konto(db, heute)
+                     if s.status in ("ueberfaellig", "nie")]
     if not rueckstaendig:
         return None
+    eintraege = []
+    for s in rueckstaendig:
+        if s.status == "nie":
+            zusatz = "noch nie importiert"
+        else:
+            tage = (heute - date.fromisoformat(s.faellig_ab)).days
+            seit = "ab heute fällig" if tage == 0 else (
+                "seit 1 Tag fällig" if tage == 1 else f"seit {tage} Tagen fällig")
+            zusatz = f"letzter Auszug bis {_de(s.stand)} · {seit}"
+        eintraege.append(ErinnerungEintrag(text=s.konto, zusatz=zusatz, ziel=f"/import?konto={s.konto_id}"))
     return Erinnerung(
         art="import",
         text=("Ein Konto wartet auf den Kontoauszug" if len(rueckstaendig) == 1
               else f"{len(rueckstaendig)} Konten warten auf den Kontoauszug"),
-        zusatz=f"seit mehr als {einst.erinnerung_import_tage(db)} Tagen kein Import",
+        zusatz="",
         anzahl=len(rueckstaendig),
-        ziel="/import",
+        ziel="/konten",
+        eintraege=eintraege,
     )
+
+
+def _de(iso: str) -> str:
+    return f"{iso[8:10]}.{iso[5:7]}.{iso[:4]}"
 
 
 def _vorlauf(db: Session, heute: date) -> Erinnerung | None:

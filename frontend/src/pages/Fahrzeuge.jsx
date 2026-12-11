@@ -881,6 +881,8 @@ function Jahresstand({ fahrzeug, staende, weitereDaten = [], confirm, onAenderun
 }
 
 // ── Kosten ──────────────────────────────────────────────────────────────────
+const FOLGEJAHR_MONATE = [[7, 'Juli'], [8, 'August'], [9, 'September'], [10, 'Oktober'], [11, 'November'], [12, 'Dezember']]
+
 function Kosten({ fahrzeug, daten, kategorien, istAdmin, onAenderung }) {
   const [zuordnungen, setZuordnungen] = useState([])
   const [offen, setOffen] = useState([])
@@ -912,6 +914,12 @@ function Kosten({ fahrzeug, daten, kategorien, istAdmin, onAenderung }) {
     }
   }
 
+  const folgejahrSetzen = async (z, wert) => {
+    await fahrzeugeApi.kostenkategorieUpdate(z.id, { folgejahr_ab_monat: wert ? Number(wert) : null })
+    laden()
+    onAenderung()
+  }
+
   const loesen = async (z) => {
     await fahrzeugeApi.kostenkategorieDelete(z.id)
     laden()
@@ -937,6 +945,7 @@ function Kosten({ fahrzeug, daten, kategorien, istAdmin, onAenderung }) {
             <thead>
               <tr className="text-gray-500 border-b border-gray-200">
                 <th className="text-left font-medium py-1.5">Kategorie</th>
+                <th className="text-left font-medium py-1.5 px-2">Zählt fürs Folgejahr</th>
                 {daten.jahre.map((j) => (
                   <th key={j} className="text-right font-medium py-1.5 px-2 tabular-nums">{j}</th>
                 ))}
@@ -951,6 +960,27 @@ function Kosten({ fahrzeug, daten, kategorien, istAdmin, onAenderung }) {
                 return (
                   <tr key={z.id} className="border-b border-gray-100">
                     <td className="py-1.5">{z.kategorie_name}</td>
+                    <td className="py-1.5 px-2">
+                      {istAdmin ? (
+                        <select
+                          className="input py-1 text-sm"
+                          aria-label={`Folgejahr-Regel für ${z.kategorie_name}`}
+                          value={z.folgejahr_ab_monat ?? ''}
+                          onChange={(e) => folgejahrSetzen(z, e.target.value)}
+                        >
+                          <option value="">nein – Zahlungsjahr</option>
+                          {FOLGEJAHR_MONATE.map(([m, name]) => (
+                            <option key={m} value={m}>Zahlungen ab {name}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="text-gray-600">
+                          {z.folgejahr_ab_monat
+                            ? `ab ${FOLGEJAHR_MONATE.find(([m]) => m === z.folgejahr_ab_monat)?.[1]}`
+                            : 'nein'}
+                        </span>
+                      )}
+                    </td>
                     {daten.jahre.map((j, i) => (
                       <td key={j} className="text-right py-1.5 px-2 tabular-nums">
                         {reihe?.betraege[i] ? euro(reihe.betraege[i]) : '–'}
@@ -988,6 +1018,31 @@ function Kosten({ fahrzeug, daten, kategorien, istAdmin, onAenderung }) {
             {fehler}
           </div>
         )}
+        {daten.verschoben?.length > 0 && (
+          <div className="mt-3">
+            <p className="text-sm font-medium text-gray-700 mb-1">Dem Folgejahr zugerechnet</p>
+            <ul className="text-sm space-y-0.5">
+              {daten.verschoben.map((b) => (
+                <li key={b.buchung_id} className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="tabular-nums text-gray-600">{fmtDatum(b.datum)}</span>
+                  <span>{b.kategorie}</span>
+                  <span className="tabular-nums">{euro(-b.betrag)}</span>
+                  <span
+                    className="rounded px-1.5 text-xs font-medium bg-indigo-100 text-indigo-700"
+                    title={`Bezahlt ${b.datum.slice(0, 4)}, zählt nach der Folgejahr-Regel zu ${b.jahr}`}
+                  >
+                    → {b.jahr}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <p className="text-xs text-gray-500 mt-2">
+          „Zählt fürs Folgejahr“ ist für Beiträge, die im Herbst fürs nächste Jahr bezahlt werden –
+          etwa die KFZ-Versicherung. Die Buchung bleibt, wo sie ist; nur diese Kostenrechnung
+          ordnet sie dem Folgejahr zu.
+        </p>
         <p className="text-xs text-gray-500 mt-2">
           Eine Kategorie gehört an genau eine Kostenstelle. Hängt „Kraftstoff“ an zwei Fahrzeugen
           oder zugleich am Gebäude, zählte jede Buchung zweimal.

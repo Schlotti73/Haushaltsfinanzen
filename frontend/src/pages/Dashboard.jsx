@@ -371,6 +371,26 @@ function Erinnerungen({ eintraege }) {
                 {e.text}
               </Link>
               {e.zusatz && <span className="text-gray-600">{e.zusatz}</span>}
+              {/* Kontoauszüge nennen die Konten beim Namen: bis zu fünf, der
+                  Rest steht in der Konten-Übersicht. Ein Klick öffnet den
+                  Import mit diesem Konto vorgewählt. */}
+              {e.eintraege?.length > 0 && (
+                <ul className="basis-full ml-1 mt-0.5 space-y-0.5">
+                  {e.eintraege.slice(0, 5).map((x) => (
+                    <li key={x.ziel} className="flex flex-wrap items-baseline gap-x-2">
+                      <Link to={x.ziel} className="text-amber-800 underline underline-offset-2">
+                        {x.text} → Import
+                      </Link>
+                      {x.zusatz && <span className="text-xs text-gray-600">{x.zusatz}</span>}
+                    </li>
+                  ))}
+                  {e.eintraege.length > 5 && (
+                    <li className="text-xs text-gray-600">
+                      und {e.eintraege.length - 5} weitere – <Link to={e.ziel} className="underline">alle in den Konten</Link>
+                    </li>
+                  )}
+                </ul>
+              )}
             </li>
           ))}
         </ul>

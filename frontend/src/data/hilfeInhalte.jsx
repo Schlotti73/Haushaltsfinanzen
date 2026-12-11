@@ -619,14 +619,28 @@ function Dashboard() {
         Aufruf neu aus den vorhandenen Daten berechnet und nichts davon gespeichert. Eine Erinnerung
         verschwindet also genau dann, wenn ihre Ursache weg ist – dafür lässt sich ein einzelner
         Posten nicht zurückstellen. Abschalten kannst du nur eine ganze{' '}
-        <span className="font-medium">Art</span> (unter „Einstellungen", je Datenbank): Konten ohne
-        Kontoauszug-Import, wiederkehrende Buchungen ohne genug Vorlauf, überfällige geplante
+        <span className="font-medium">Art</span> (unter „Einstellungen", je Datenbank): fehlende
+        Kontoauszüge, wiederkehrende Buchungen ohne genug Vorlauf, überfällige geplante
         Buchungen und fehlende Jahresablesungen.
       </p>
       <p>
-        Jede Erinnerung nennt nur eine Anzahl und verweist auf die Seite, auf der sich die Sache
+        Jede Erinnerung nennt eine Anzahl und verweist auf die Seite, auf der sich die Sache
         erledigen lässt – die Einzelheiten stehen dort, damit die Karte nicht mit jedem vergessenen
-        Posten wächst.
+        Posten wächst. Ausnahme sind die <span className="font-medium">Kontoauszüge</span>: Hier
+        stehen bis zu fünf Konten beim Namen, mit dem Datum des letzten Auszugs. Ein Klick auf ein
+        Konto öffnet den Import mit diesem Konto vorgewählt.
+      </p>
+      <p>
+        <span className="font-medium text-gray-700">Wann ein Kontoauszug fehlt:</span> Im
+        Konto-Formular steht, wie oft der Auszug kommt – monatlich, alle zwei Monate,
+        quartalsweise, halbjährlich, jährlich oder „keiner“. Als Stand gilt das späteste „Zeitraum
+        bis“ im Auszugs-Archiv, sonst die letzte Buchung, die ein Auszug belegt. Dieser Stand wird auf
+        das Ende seines Zeitraums aufgerundet. Fällig ist der nächste Auszug, sobald sein Zeitraum
+        vorbei ist und die <span className="font-medium">Karenz</span> (Einstellungen, Standard 10
+        Tage) verstrichen ist. Beispiel monatlich: Stand 31.10., der November endet am 30.11.,
+        erinnert wird ab dem 10.12. Ein Konto mit Rhythmus, aber ganz ohne Import, steht als „noch
+        nie importiert“ da. Ein Konto, das du von Hand führst, stellst du auf „keiner“. Die
+        Konten-Übersicht zeigt je Konto den Stand und ab wann der nächste Auszug fällig ist.
       </p>
       <p>
         Der <span className="font-medium">Pfeil-Knopf</span> links der Überschrift klappt die Karte
@@ -747,10 +761,15 @@ function Statistik() {
         Jahres – geplante würden den Vergleich mit Zahlen füllen, die noch nicht passiert sind.
       </p>
       <p>
-        <span className="font-medium">Hochrechnung (Ist vs. Prognose):</span> Bis heute die gebuchten
-        Monatssummen, danach eine Prognose aus den wiederkehrenden Vorlagen bis Ende des Folgejahres.
-        Die Prognose ist rein rechnerisch – es werden dafür keine geplanten Buchungen erzeugt, das
-        passiert nur auf der Liquiditätsseite.
+        <span className="font-medium">Hochrechnung:</span> Das Ergebnis je Monat (Einnahmen minus
+        Ausgaben), beginnend mit den letzten drei Monaten Ist zum Vergleich, dann der laufende Monat
+        und so viele weitere, wie „Vorschau“ sagt. Jeder Balken besteht aus drei Teilen: gebucht,
+        schon geplante Buchungen und – nur wo es noch keine geplante Buchung gibt – aus den
+        wiederkehrenden Vorlagen hochgerechnet. Eine geplante Buchung, deren Betrag du angepasst
+        hast, zählt also mit ihrem Betrag, nicht mit dem der Vorlage. Im laufenden Monat stehen
+        gebucht und Rest übereinander; überfällige geplante Buchungen zählen nicht. Transfers
+        bleiben wie in der Liquidität außen vor. Die Tabelle darunter nennt alle drei Teile je
+        Monat. Es werden dabei keine Buchungen erzeugt.
       </p>
       <p>
         <span className="font-medium">Belege:</span> Diese Auswertung kommt aus den Positionen der
@@ -1201,6 +1220,15 @@ function Fahrzeuge() {
         „Kraftstoff" schon an einem anderen Fahrzeug, einem Gebäude oder einem Zähler hinterlegt,
         wird sie hier abgelehnt. Sonst zählte jede Tankstellenbuchung doppelt. Eine Erstattung bleibt
         eine negative Kostenposition und mindert das Jahr.
+      </p>
+      <p>
+        <span className="font-medium">Zählt fürs Folgejahr:</span> Manche Beiträge werden im Herbst
+        für das nächste Jahr bezahlt – die KFZ-Versicherung etwa im November. Nach dem Zahlungsdatum
+        gezählt, fehlte der Beitrag in seinem Jahr. Stellst du bei der Kostenart „Zahlungen ab
+        Oktober“ ein, zählen ihre Zahlungen von Oktober bis Dezember in der Kostenrechnung des
+        Fahrzeugs zum nächsten Jahr. Die Buchung selbst bleibt, wo sie ist – Saldo, Statistik und
+        Liquidität sehen weiter das Zahlungsdatum. Unter der Tabelle stehen die so verschobenen
+        Zahlungen mit „→ Jahr“.
       </p>
 
       <div className="border-t pt-2.5 space-y-1.5">

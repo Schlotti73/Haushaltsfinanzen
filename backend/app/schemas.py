@@ -46,6 +46,10 @@ KontoTyp = Literal["giro", "spar", "darlehen", "kredit", "depot"]
 DarlehenArt = Literal["annuitaet", "endfaellig"]
 
 
+# Monate zwischen zwei Kontoauszügen; 0 = keiner erwartet.
+AuszugRhythmus = Literal[0, 1, 2, 3, 6, 12]
+
+
 class KontoOut(OrmBase):
     id: int
     name: str
@@ -71,6 +75,7 @@ class KontoOut(OrmBase):
     anteile: Optional[float] = None
     kurs: Optional[float] = None
     kurs_datum: Optional[str] = None
+    kontoauszug_rhythmus: int = 0
 
 
 class KontoCreate(BaseModel):
@@ -97,6 +102,7 @@ class KontoCreate(BaseModel):
     anteile: Optional[float] = None
     kurs: Optional[float] = None
     kurs_datum: Optional[str] = None
+    kontoauszug_rhythmus: AuszugRhythmus = 0
 
 
 class KontoUpdate(BaseModel):
@@ -123,6 +129,19 @@ class KontoUpdate(BaseModel):
     anteile: Optional[float] = None
     kurs: Optional[float] = None
     kurs_datum: Optional[str] = None
+    kontoauszug_rhythmus: Optional[AuszugRhythmus] = None
+
+
+class KontoAuszugStatus(BaseModel):
+    """Wie aktuell die Kontoauszüge eines Kontos sind, siehe services/auszug_status.py."""
+
+    konto_id: int
+    konto: str
+    rhythmus: int
+    stand: Optional[str] = None          # letzter Auszug bis (auf das Zeitraumende gerundet)
+    stand_quelle: Optional[str] = None   # 'archiv' | 'buchung'
+    faellig_ab: Optional[str] = None     # ab diesem Tag ist der nächste Auszug überfällig
+    status: str = "aus"                  # 'aus' | 'aktuell' | 'ueberfaellig' | 'nie'
 
 
 # ── Sondertilgungen (Darlehenskonto) ─────────────────────────────────────────
@@ -1086,6 +1105,12 @@ class GebaeudeJahresuebersicht(BaseModel):
     sonstige_kosten: dict[int, List[KostenPosten]] = {}
 
 
+class ErinnerungEintrag(BaseModel):
+    text: str
+    zusatz: str = ""
+    ziel: str
+
+
 class Erinnerung(BaseModel):
     """Eine Zeile der Dashboard-Erinnerungen.
 
@@ -1100,6 +1125,9 @@ class Erinnerung(BaseModel):
     zusatz: str = ""
     anzahl: int
     ziel: str
+    # Einzelne Posten, wo das Dashboard sie beim Namen nennt (Kontoauszüge).
+    eintraege: List[ErinnerungEintrag] = []
+
 
 
 class OffeneAblesungen(BaseModel):
@@ -1277,6 +1305,21 @@ class FahrzeugKostenkategorieOut(OrmBase):
     kategorie_id: int
     sortierung: int
     kategorie_name: Optional[str] = None
+    folgejahr_ab_monat: Optional[int] = None
+
+
+class FahrzeugKostenkategorieUpdate(BaseModel):
+    folgejahr_ab_monat: Optional[Literal[7, 8, 9, 10, 11, 12]] = None
+
+
+class FahrzeugVerschoben(BaseModel):
+    """Eine Buchung, die die Folgejahr-Regel in ein anderes Kostenjahr legt."""
+
+    buchung_id: int
+    datum: str
+    betrag: float
+    kategorie: Optional[str] = None
+    jahr: int
 
 
 class FahrzeugTerminCreate(BaseModel):
@@ -1377,3 +1420,5 @@ class FahrzeugUebersicht(BaseModel):
     kraftstoff_buchungen: Optional[float] = None
     kraftstoff_tankungen: Optional[float] = None
     kraftstoff_offen_anzahl: int = 0
+    # Buchungen, die die Folgejahr-Regel in ein anderes Kostenjahr legt.
+    verschoben: List[FahrzeugVerschoben] = []

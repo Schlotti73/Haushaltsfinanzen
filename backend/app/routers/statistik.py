@@ -19,6 +19,8 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
 from app.database import get_db
+from app.models import WiederkehrendeBuchung
+from app.services import vorlagen_abgleich
 
 router = APIRouter(prefix="/statistik", tags=["statistik"])
 
@@ -475,60 +477,77 @@ def hochrechnung(
     db: Session = Depends(get_db),
     _=Depends(get_current_user),
 ):
-    """Ist-Daten (gebucht) + Prognose aus wiederkehrenden Buchungen bis Folgejahresende."""
+    """Ergebnis je Monat: die letzten 3 Monate Ist, dann der laufende Monat und
+    die folgenden, zusammen `monate` Monate ab dem aktuellen.
+
+    Drei Teile je Monat, die sich nie überschneiden:
+      ist      – gebuchte Buchungen
+      geplant  – geplante Buchungen ab heute (überfällige zählen nicht: sie
+                 sind entweder schon gebucht und nur nicht abgeglichen, oder
+                 sie kommen nicht mehr)
+      prognose – Termine aktiver Vorlagen, zu denen es noch keine Buchung gibt
+
+    So zeigt die Hochrechnung dasselbe wie die Liquidität: eine schon
+    generierte (vielleicht von Hand angepasste) Buchung geht der Vorlage vor.
+    Termine rechnet vorlagen_abgleich.termine, dieselbe Funktion wie das
+    Generieren – auch "zweimonatlich". Transfers zählen nirgends mit; eine
+    Vorlage, deren Buchungen Transfers sind, ebenfalls nicht.
+    """
     heute = date.today()
-    ende = date(heute.year + 1, 12, 31)
+    erster = heute.replace(day=1)
+    start = erster - relativedelta(months=3)
+    ende = erster + relativedelta(months=monate) - relativedelta(days=1)
+    s_start, s_ende, s_heute = start.isoformat(), ende.isoformat(), heute.isoformat()
 
-    # Ist: monatliche Summen der gebuchten (nicht-Transfer) Buchungen
-    sql_ist = text("""
-        SELECT
-            strftime('%Y-%m', datum) AS monat,
-            ROUND(SUM(betrag), 2)    AS summe
-        FROM buchungen
-        WHERE status = 'gebucht' AND ist_transfer = 0
-        GROUP BY monat
-        ORDER BY monat
-    """)
-    ist_rows = {r["monat"]: r["summe"] for r in db.execute(sql_ist).mappings().all()}
+    def _summen(sql: str, **p) -> dict[str, float]:
+        return {r[0]: r[1] for r in db.execute(text(sql), p).all()}
 
-    # Virtuelle Projektion aus wiederkehrenden Vorlagen
-    sql_vorlagen = text("""
-        SELECT id, betrag, rhythmus, start_datum, end_datum, konto_id
-        FROM wiederkehrende_buchungen
-        WHERE aktiv = 1
-    """)
-    vorlagen = db.execute(sql_vorlagen).mappings().all()
+    ist = _summen("""
+        SELECT strftime('%Y-%m', datum), ROUND(SUM(betrag), 2) FROM buchungen
+        WHERE status = 'gebucht' AND ist_transfer = 0 AND datum BETWEEN :a AND :b
+        GROUP BY 1
+    """, a=s_start, b=s_ende)
+    geplant = _summen("""
+        SELECT strftime('%Y-%m', datum), ROUND(SUM(betrag), 2) FROM buchungen
+        WHERE status = 'geplant' AND ist_transfer = 0 AND datum BETWEEN :a AND :b
+        GROUP BY 1
+    """, a=s_heute, b=s_ende)
 
+    vorhanden = {
+        (r[0], r[1]) for r in db.execute(text("""
+            SELECT wiederkehrend_id, wiederkehrend_termin FROM buchungen
+            WHERE wiederkehrend_id IS NOT NULL AND wiederkehrend_termin IS NOT NULL
+        """)).all()
+    }
+    transfer_vorlagen = {
+        r[0] for r in db.execute(text("""
+            SELECT DISTINCT wiederkehrend_id FROM buchungen
+            WHERE wiederkehrend_id IS NOT NULL AND ist_transfer = 1
+        """)).all()
+    }
     prognose: dict[str, float] = {}
-    for v in vorlagen:
-        aktuell = date.fromisoformat(v["start_datum"])
-        end_datum = date.fromisoformat(v["end_datum"]) if v["end_datum"] else None
-        rhythmus = v["rhythmus"]
+    for wb in db.query(WiederkehrendeBuchung).filter(WiederkehrendeBuchung.aktiv == True).all():
+        if wb.id in transfer_vorlagen:
+            continue
+        for t in vorlagen_abgleich.termine(wb.rhythmus, wb.start_datum, wb.end_datum, heute, ende):
+            if (wb.id, t.isoformat()) in vorhanden:
+                continue
+            m = t.strftime("%Y-%m")
+            prognose[m] = round(prognose.get(m, 0.0) + wb.betrag, 2)
 
-        while aktuell <= ende:
-            if end_datum and aktuell > end_datum:
-                break
-            # Nur zukünftige Termine als Prognose
-            if aktuell > heute:
-                monat_key = aktuell.strftime("%Y-%m")
-                prognose[monat_key] = round(prognose.get(monat_key, 0.0) + v["betrag"], 2)
-            if rhythmus == "monatlich":
-                aktuell += relativedelta(months=1)
-            elif rhythmus == "quartal":
-                aktuell += relativedelta(months=3)
-            elif rhythmus == "jaehrlich":
-                aktuell += relativedelta(years=1)
-            else:
-                break
-
-    # Alle Monate (Ist + Prognose) zusammenführen
-    alle_monate = sorted(set(ist_rows) | set(prognose))
     verlauf = []
-    for m in alle_monate:
+    m = start
+    while m <= ende:
+        key = m.strftime("%Y-%m")
+        i, g, pr = ist.get(key), geplant.get(key), prognose.get(key)
         verlauf.append({
-            "monat": m,
-            "ist": ist_rows.get(m),
-            "prognose": prognose.get(m),
+            "monat": key,
+            "art": "vergangen" if m < erster else ("laufend" if m == erster else "zukunft"),
+            "ist": i,
+            "geplant": g,
+            "prognose": pr,
+            "summe": round((i or 0) + (g or 0) + (pr or 0), 2),
         })
+        m += relativedelta(months=1)
 
     return {"verlauf": verlauf}

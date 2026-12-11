@@ -22,6 +22,36 @@ const TYPEN = ['giro', 'spar', 'darlehen', 'kredit', 'depot']
 const TILGUNGS_TYPEN = ['darlehen', 'kredit']
 const istTilgungsTyp = (typ) => TILGUNGS_TYPEN.includes(typ)
 
+// Monate zwischen zwei Kontoauszügen, wie im Backend (AuszugRhythmus).
+const AUSZUG_RHYTHMEN = [
+  [0, 'keiner – nicht erinnern'], [1, 'monatlich'], [2, 'alle zwei Monate'],
+  [3, 'quartalsweise'], [6, 'halbjährlich'], [12, 'jährlich'],
+]
+
+function fmtTag(iso) {
+  return iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : '–'
+}
+
+// Stand des letzten Auszugs und, wenn er fehlt, wie lange schon.
+function AuszugZelle({ a }) {
+  if (!a) return <span className="text-gray-300">–</span>
+  const rhythmus = AUSZUG_RHYTHMEN.find(([m]) => m === a.rhythmus)?.[1]
+  if (a.status === 'aus') {
+    return <span className="text-xs text-gray-400 whitespace-nowrap">{a.stand ? `bis ${fmtTag(a.stand)} · ` : ''}keine Erinnerung</span>
+  }
+  if (a.status === 'nie') {
+    return <span className="badge-red">noch nie importiert</span>
+  }
+  return (
+    <div className="text-xs leading-tight whitespace-nowrap">
+      <div className="text-gray-700">bis {fmtTag(a.stand)} <span className="text-gray-400">· {rhythmus}</span></div>
+      {a.status === 'ueberfaellig'
+        ? <span className="text-red-700 font-medium">überfällig seit {fmtTag(a.faellig_ab)}</span>
+        : <span className="text-gray-400">nächster ab {fmtTag(a.faellig_ab)}</span>}
+    </div>
+  )
+}
+
 const DEPOT_LEER = { isin: null, anteile: null, kurs: null, kurs_datum: null }
 
 // Beim Typwechsel die Felder leeren, die zum neuen Typ nicht gehören – sonst
@@ -575,8 +605,13 @@ export default function Konten() {
   // Wert/Gewinn je Depotkonto, nach konto_id. Nur aktive Depots – ein inaktives
   // Konto fällt in der Tabelle auf den Buchungssaldo zurück, was dort passt.
   const [depots, setDepots] = useState({})
+  // Stand und Fälligkeit der Kontoauszüge, nach konto_id (nur aktive Konten).
+  const [auszuege, setAuszuege] = useState({})
 
   const load = () => {
+    kontenApi.auszugStatus().then((r) =>
+      setAuszuege(Object.fromEntries(r.data.map((a) => [a.konto_id, a])))
+    )
     kontenApi.depotUebersicht().then((r) =>
       setDepots(Object.fromEntries(r.data.map((d) => [d.konto_id, d])))
     )
@@ -619,6 +654,10 @@ export default function Konten() {
         kontenApi.depotUebersicht().then((r) =>
           setDepots(Object.fromEntries(r.data.map((d) => [d.konto_id, d])))
         )
+        // Der Rhythmus kann sich geändert haben – damit auch Stand und Status.
+        kontenApi.auszugStatus().then((r) =>
+          setAuszuege(Object.fromEntries(r.data.map((a) => [a.konto_id, a])))
+        )
       } else {
         await kontenApi.create(payload)
         load()
@@ -660,7 +699,7 @@ export default function Konten() {
           {isAdmin && (
             <button
               className="btn-primary"
-              onClick={() => setForm({ name: '', typ: 'giro', bank: '', iban: '', bic: '', startsaldo: 0, sortierung: 0 })}
+              onClick={() => setForm({ name: '', typ: 'giro', bank: '', iban: '', bic: '', startsaldo: 0, sortierung: 0, kontoauszug_rhythmus: 1 })}
             >
               + Neu
             </button>
@@ -676,6 +715,7 @@ export default function Konten() {
               <th className="px-3 py-2 font-medium">Typ</th>
               <th className="px-3 py-2 font-medium">Bank</th>
               <th className="px-3 py-2 font-medium">IBAN / BIC</th>
+              <th className="px-3 py-2 font-medium">Kontoauszug</th>
               <th className="px-3 py-2 font-medium text-right">Saldo</th>
               <th className="px-3 py-2 font-medium">Status</th>
               <th className="px-3 py-2"></th>
@@ -695,6 +735,7 @@ export default function Konten() {
                     <span className="ml-2 text-xs text-gray-400 font-mono">{k.bic}</span>
                   )}
                 </td>
+                <td className="px-3 py-2"><AuszugZelle a={auszuege[k.id]} /></td>
                 {/* Beim Depot zählt der Marktwert; investierte Summe und Gewinn/Verlust
                     stehen darunter. Ohne gepflegte Anteile/Kurs liefert das Backend in
                     `wert` den Buchungssaldo, dann sieht die Zelle aus wie bei jedem
@@ -787,6 +828,17 @@ export default function Konten() {
                 onChange={(e) => setForm({ ...form, typ: e.target.value, ...typWechselReset(e.target.value) })}>
                 {TYPEN.map((t) => <option key={t} value={t}>{t}</option>)}
               </select>
+            </div>
+            <div>
+              <label className="label" htmlFor="konto-auszug-rhythmus">Kontoauszug kommt</label>
+              <select id="konto-auszug-rhythmus" className="input" value={form.kontoauszug_rhythmus ?? 0}
+                onChange={(e) => setForm({ ...form, kontoauszug_rhythmus: Number(e.target.value) })}>
+                {AUSZUG_RHYTHMEN.map(([m, t]) => <option key={m} value={m}>{t}</option>)}
+              </select>
+              <p className="text-xs text-gray-500 mt-1">
+                Danach richtet sich die Erinnerung auf dem Dashboard.
+                {form.id && auszuege[form.id]?.stand && ` Letzter Auszug bis ${fmtTag(auszuege[form.id].stand)}.`}
+              </p>
             </div>
             <div>
               <label className="label">Bankenname</label>
