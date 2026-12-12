@@ -18,7 +18,7 @@ findet das Skript den Abschnitt nicht.
 Versionen bis v0.6.1 stehen als Releases im archivierten
 [Paket-Repository](https://github.com/Schlotti73/Haushaltsfinanz-Releases/releases).
 
-## unveröffentlicht
+## v0.9.1 — 2026-12-12
 
 **Haushaltsbuch: Einträge, die der Kontoauszug schon belegt, bleiben nicht
 mehr „offen".** Ordnete man beim Kontoauszug-Import eine Zeile dem
@@ -30,6 +30,20 @@ Felder, die Buchung trägt das Bankdatum, der Eintrag behält das Kaufdatum. Die
 Import-Meldung nennt, wie viele Einträge so abgeglichen wurden. Das Update
 repariert bereits betroffene Einträge (Empfänger und Kategorie kommen dort aus
 dem Geschäft, das Datum bleibt das Kaufdatum).
+
+**Bedienung: Aktionen sind Schaltflächen, „aktiv" ist ein Schieber.**
+
+- „Vorhandene Vorlage anhängen" und „Kündigung zurücknehmen" bei den
+  Verträgen sowie „+ Zuordnung" bei Geschäften und Kassenzettel-Mustern sind
+  Schaltflächen statt blauer Textlinks.
+- Geschäfte und Konten schalten aktiv/inaktiv direkt in der Statusspalte per
+  Schieber; die Schaltfläche „Deaktivieren" und das Augen-Symbol entfallen.
+- Fahrzeuge: „aktiv", „Deaktivierte anzeigen" und „Tankungen erfassen" sind
+  Schieber wie in den übrigen Modulen.
+
+Hinweis zur Versionsnummer: Das Update enthält eine Datenreparatur. Ein
+Rollback auf v0.9.0 legt deshalb auch die Datenbank auf den Stand vor dem
+Update zurück.
 
 ## v0.9.0 — 2026-12-11
 
