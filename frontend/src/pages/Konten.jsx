@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import CurrencyInput from '../components/CurrencyInput'
 import Modal from '../components/Modal'
-import { EyeIcon, EyeOffIcon, PencilIcon } from '../components/icons'
+import { PencilIcon } from '../components/icons'
 import {
   Chart as ChartJS,
   CategoryScale, LinearScale, BarElement,
@@ -759,7 +759,13 @@ export default function Konten() {
                   </td>
                 )}
                 <td className="px-3 py-2">
-                  {k.aktiv
+                  {isAdmin ? (
+                    <label className="inline-flex items-center gap-2 cursor-pointer text-xs text-gray-600">
+                      <input type="checkbox" role="switch" className="schieber" checked={k.aktiv}
+                             aria-label={`${k.name} aktiv`} onChange={() => toggleAktiv(k)} />
+                      {k.aktiv ? 'aktiv' : 'inaktiv'}
+                    </label>
+                  ) : k.aktiv
                     ? <span className="badge badge-green">aktiv</span>
                     : <span className="badge badge-gray">inaktiv</span>}
                 </td>
@@ -774,14 +780,6 @@ export default function Konten() {
                   )}
                   {isAdmin && (
                     <>
-                      <button
-                        className="btn-secondary btn-icon mr-1"
-                        title={k.aktiv ? 'Deaktivieren' : 'Aktivieren'}
-                        aria-label={k.aktiv ? 'Deaktivieren' : 'Aktivieren'}
-                        onClick={() => toggleAktiv(k)}
-                      >
-                        {k.aktiv ? <EyeOffIcon /> : <EyeIcon />}
-                      </button>
                       <button className="btn-secondary btn-icon mr-1" title="Bearbeiten" aria-label="Bearbeiten" onClick={() => setForm({ ...k })}><PencilIcon /></button>
                       <button className="btn-danger btn-icon" title="Löschen" aria-label="Löschen" onClick={() => del(k.id)}>×</button>
                     </>

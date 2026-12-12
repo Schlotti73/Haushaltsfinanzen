@@ -1347,7 +1347,7 @@ function TerminForm({ fahrzeugId, initial, onFertig, onAbbrechen }) {
         )}
         {!neu && (
           <label className="flex items-center gap-2 text-sm self-end pb-2">
-            <input type="checkbox" checked={f.aktiv} onChange={(e) => set('aktiv', e.target.checked)} />
+            <input type="checkbox" role="switch" className="schieber" checked={f.aktiv} onChange={(e) => set('aktiv', e.target.checked)} />
             aktiv
           </label>
         )}
@@ -1497,7 +1497,7 @@ function Stammdaten({
         <div className="flex items-center justify-between mb-3">
           <p className="font-semibold text-gray-800">{neu ? 'Neues Fahrzeug' : 'Stammdaten'}</p>
           <label className="flex items-center gap-2 text-sm text-gray-600">
-            <input type="checkbox" checked={zeigeInaktive} onChange={(e) => setZeigeInaktive(e.target.checked)} />
+            <input type="checkbox" role="switch" className="schieber schieber-sm" checked={zeigeInaktive} onChange={(e) => setZeigeInaktive(e.target.checked)} />
             Deaktivierte anzeigen
           </label>
         </div>
@@ -1558,7 +1558,7 @@ function Stammdaten({
 
         <div className="mt-4 rounded-md border border-gray-200 p-3">
           <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-1" checked={!!f.tankungen_erfassen} disabled={!istAdmin}
+            <input type="checkbox" role="switch" className="schieber mt-0.5" checked={!!f.tankungen_erfassen} disabled={!istAdmin}
                    onChange={(e) => set('tankungen_erfassen', e.target.checked)} />
             <span>
               <strong>Tankungen erfassen</strong>
@@ -1596,7 +1596,7 @@ function Stammdaten({
 
         {!neu && (
           <label className="flex items-center gap-2 text-sm mt-4">
-            <input type="checkbox" checked={!!f.aktiv} disabled={!istAdmin}
+            <input type="checkbox" role="switch" className="schieber" checked={!!f.aktiv} disabled={!istAdmin}
                    onChange={(e) => set('aktiv', e.target.checked)} />
             aktiv
           </label>

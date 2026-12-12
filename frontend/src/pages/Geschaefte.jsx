@@ -156,15 +156,14 @@ export default function Geschaefte() {
                 </td>
                 <td className="px-3 py-2 text-gray-600">{empfaengerName(g.empfaenger_id)}</td>
                 <td className="px-3 py-2">
-                  {g.aktiv
-                    ? <span className="badge badge-green">aktiv</span>
-                    : <span className="badge badge-gray">inaktiv</span>}
+                  <label className="inline-flex items-center gap-2 cursor-pointer text-xs text-gray-600">
+                    <input type="checkbox" role="switch" className="schieber" checked={g.aktiv}
+                           aria-label={`${g.name} aktiv`} onChange={() => toggleAktiv(g)} />
+                    {g.aktiv ? 'aktiv' : 'inaktiv'}
+                  </label>
                 </td>
                 <td className="px-3 py-2 text-right">
                   <div className="flex gap-1 justify-end">
-                    <button className="btn-secondary btn-sm h-9" onClick={() => toggleAktiv(g)}>
-                      {g.aktiv ? 'Deaktivieren' : 'Aktivieren'}
-                    </button>
                     <button className="btn-secondary btn-icon" title="Bearbeiten" aria-label="Bearbeiten" onClick={() => setForm({ ...g })}><PencilIcon /></button>
                     <button className="btn-danger btn-icon" title="Löschen" aria-label="Löschen" onClick={() => del(g.id)}>×</button>
                   </div>
@@ -251,7 +250,7 @@ export default function Geschaefte() {
                 {(form.mwst_kategorie_map || []).length === 0 && (
                   <p className="text-[11px] text-gray-400">Keine Zuordnung – Standard nach MwSt-Satz (7 % → Lebensmittel, sonst Haushaltswaren).</p>
                 )}
-                <button type="button" className="text-xs text-blue-600 hover:underline" onClick={addMap}>+ Zuordnung</button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={addMap}>+ Zuordnung</button>
               </div>
             </div>
           </Modal>

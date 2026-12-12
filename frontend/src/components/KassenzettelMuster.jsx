@@ -364,7 +364,7 @@ function KzDetail({ muster, kategorien, onGeaendert, onLoeschen, setMeldung }) {
                   <button className="text-gray-400 hover:text-red-600 px-1" onClick={() => entferneMap(i)} title="Entfernen">×</button>
                 </div>
               ))}
-              <button className="text-xs text-blue-600 hover:underline" onClick={() => addMap()}>+ Zuordnung</button>
+              <button className="btn btn-secondary btn-sm" onClick={() => addMap()}>+ Zuordnung</button>
             </div>
           </div>
 

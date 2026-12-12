@@ -450,7 +450,7 @@ function Detail({ vertrag, raten, kategorien, konten, empfaenger, fahrzeuge, onZ
         {vertrag.gekuendigt_am && (
           <div className="mt-3 border-t border-amber-200 pt-3 flex flex-wrap items-center gap-3 text-xs text-amber-800">
             <span>Gekündigt am {fmtDatum(vertrag.gekuendigt_am)}{vertrag.endet_am ? `, endet am ${fmtDatum(vertrag.endet_am)}` : ''}.</span>
-            <button className="text-blue-700 hover:underline"
+            <button className="btn btn-secondary btn-sm"
                     onClick={() => onAendern(vertrag.id, { gekuendigt_am: null, endet_am: null })}>
               Kündigung zurücknehmen
             </button>
@@ -518,7 +518,7 @@ function Detail({ vertrag, raten, kategorien, konten, empfaenger, fahrzeuge, onZ
               <button className="btn btn-secondary btn-sm" onClick={() => setRateWaehlen(false)}>Abbrechen</button>
             </div>
           ) : (
-            <button className="text-xs text-blue-600 hover:underline font-medium" onClick={rateWaehlenOeffnen}>
+            <button className="btn btn-secondary btn-sm" onClick={rateWaehlenOeffnen}>
               Vorhandene Vorlage anhängen
             </button>
           )}
