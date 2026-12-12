@@ -18,6 +18,19 @@ findet das Skript den Abschnitt nicht.
 Versionen bis v0.6.1 stehen als Releases im archivierten
 [Paket-Repository](https://github.com/Schlotti73/Haushaltsfinanz-Releases/releases).
 
+## unveröffentlicht
+
+**Haushaltsbuch: Einträge, die der Kontoauszug schon belegt, bleiben nicht
+mehr „offen".** Ordnete man beim Kontoauszug-Import eine Zeile dem
+Kassenzettel-Eintrag als vorhandene Buchung zu, bekam dieser zwar die
+Bankdaten, blieb aber „HHB offen" – und ließ sich nicht mehr abgleichen, weil
+es keine zweite Buchung dazu gab. Jetzt wird er dabei zur Bank-Buchung und ist
+abgeglichen; Empfänger, Kategorie und Notiz aus den Import-Regeln füllen leere
+Felder, die Buchung trägt das Bankdatum, der Eintrag behält das Kaufdatum. Die
+Import-Meldung nennt, wie viele Einträge so abgeglichen wurden. Das Update
+repariert bereits betroffene Einträge (Empfänger und Kategorie kommen dort aus
+dem Geschäft, das Datum bleibt das Kaufdatum).
+
 ## v0.9.0 — 2026-12-11
 
 **Wiederkehrend: sehen, wo die nächste Zahlung fehlt.**

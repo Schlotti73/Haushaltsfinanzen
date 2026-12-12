@@ -68,6 +68,40 @@ def ersetze_platzhalter(db: Session, eintrag: HaushaltsbuchEintrag, bank: Buchun
     return geloescht
 
 
+def platzhalter_wird_bank(platzhalter: Buchung,
+                          empfaenger_id: Optional[int] = None,
+                          kategorie_id: Optional[int] = None,
+                          notiz: Optional[str] = None,
+                          verwendungszweck: Optional[str] = None) -> bool:
+    """Macht aus einem Platzhalter die Bank-Buchung, wenn der Import ihn belegt.
+
+    Der Import kann eine Kontoauszug-Zeile einer vorhandenen Buchung zuordnen –
+    auch einem Platzhalter. Dann gibt es keine zweite Bank-Buchung, mit der man
+    abgleichen könnte; der Platzhalter *ist* jetzt die Bank-Buchung. Ohne diesen
+    Schritt bliebe er 'haushaltsbuch' und der Eintrag für immer 'offen'.
+
+    Leere Felder füllen die Werte der Import-Regeln oder das Geschäft. Gibt True
+    zurück, wenn umgestellt wurde. Committet nicht; Bankfelder und Bankdatum
+    setzt der Aufrufer (der Eintrag behält sein Kaufdatum).
+    """
+    if not ist_platzhalter(platzhalter):
+        return False
+    platzhalter.quelle = "import"
+    e = platzhalter.haushaltsbuch_eintrag
+    g = e.geschaeft if e is not None else None
+    if platzhalter.empfaenger_id is None:
+        platzhalter.empfaenger_id = empfaenger_id or (g.empfaenger_id if g else None)
+    if platzhalter.kategorie_id is None:
+        platzhalter.kategorie_id = kategorie_id or (g.standard_kategorie_id if g else None)
+    if not platzhalter.notiz and notiz:
+        platzhalter.notiz = notiz
+    if not platzhalter.verwendungszweck and verwendungszweck:
+        platzhalter.verwendungszweck = verwendungszweck
+    if e is not None and e.abgleich_status == "offen":
+        e.abgleich_status = "verknuepft"
+    return True
+
+
 def gib_frei(db: Session, eintrag: HaushaltsbuchEintrag) -> Buchung:
     """Gibt den Eintrag von seiner Bank-Buchung frei: neuer Platzhalter, Status offen.
 

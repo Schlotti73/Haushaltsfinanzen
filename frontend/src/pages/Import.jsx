@@ -566,6 +566,7 @@ export default function Import() {
               {ergebnis.gebucht_gesetzt > 0 && ` · ${ergebnis.gebucht_gesetzt} auf "gebucht" gesetzt`}
               {ergebnis.aufgefrischt > 0 && ` · ${ergebnis.aufgefrischt} Duplikate aufgefrischt`}
               {ergebnis.datum_korrigiert > 0 && ` · ${ergebnis.datum_korrigiert}× Datum auf das Bankdatum korrigiert`}
+              {ergebnis.hhb_abgeglichen > 0 && ` · ${ergebnis.hhb_abgeglichen}× Haushaltsbuch-Eintrag abgeglichen`}
             </p>
             {/* Nachrechnen gegen die Bank, nicht gegen die eigene Erwartung. */}
             {ab?.differenz != null && (

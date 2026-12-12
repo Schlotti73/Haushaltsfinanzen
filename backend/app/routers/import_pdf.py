@@ -38,6 +38,7 @@ from app.services.csv_import.profile import (
 from app.services.einstellungen import betrag_toleranz, tage_toleranz
 from app.services.empfaenger_match import match as match_empfaenger
 from app.routers.vertraege import ordne_nach_referenz
+from app.services import hhb_deckung
 from app.services.hhb_match import finde_kandidaten
 from app.services.import_regel import RegelKatalog
 from app.services.pdf_import.dispatcher import ist_pdf, parse_datei
@@ -1057,6 +1058,9 @@ async def commit(
     # Anreichern des Altbestands ist das die stillste der Änderungen und
     # deshalb die, die genannt werden muss.
     datum_korrigiert = 0
+    # Haushaltsbuch-Platzhalter, die der Auszug belegt hat und die damit
+    # abgeglichen sind.
+    hhb_abgeglichen = 0
     if treffer_map:
         pdf_hash_zu_eintrag = {b["import_hash"]: b for b in daten["buchungen"]}
         for pdf_hash, buchung_id in treffer_map.items():
@@ -1097,6 +1101,17 @@ async def commit(
                                ("import_empfaenger", pdf_b.get("empfaenger"))):
                 if wert:
                     setattr(vorhandene, feld, wert)
+            # Ein Haushaltsbuch-Platzhalter, den der Auszug belegt, wird zur
+            # Bank-Buchung und sein Eintrag damit abgeglichen. Sonst gäbe es
+            # keine zweite Buchung, mit der man ihn noch abgleichen könnte.
+            if hhb_deckung.platzhalter_wird_bank(
+                vorhandene,
+                empfaenger_id=pdf_b.get("empfaenger_id"),
+                kategorie_id=pdf_b.get("kategorie_id"),
+                notiz=pdf_b.get("notiz"),
+                verwendungszweck=pdf_b.get("verwendungszweck"),
+            ):
+                hhb_abgeglichen += 1
             # Kassenzettel-Kaufdatum aus dem Haushaltsbuch bleibt erhalten, sonst
             # zählt das Buchungsdatum laut Kontoauszug.
             if vorhandene.quelle != "haushaltsbuch" and vorhandene.datum != pdf_b["datum"]:
@@ -1227,6 +1242,7 @@ async def commit(
         "gebucht_gesetzt": gebucht_gesetzt,
         "aufgefrischt": aufgefrischt,
         "datum_korrigiert": datum_korrigiert,
+        "hhb_abgeglichen": hhb_abgeglichen,
         "duplikate": daten["duplikate"],
         "abgleich_vorschlaege": abgleich_vorschlaege,
         "vertraege_zugeordnet": vertraege_zugeordnet,
