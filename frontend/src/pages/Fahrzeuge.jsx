@@ -19,6 +19,8 @@ import { useConfirm } from '../components/useConfirm'
 import KategorieSelect from '../components/KategorieSelect'
 import { PencilIcon } from '../components/icons'
 import { useDokumentAnsicht } from '../components/DokumentAnsicht'
+import Auswahl from '../components/Auswahl'
+import { kontoOptionen } from '../kontoOptionen'
 
 function euro(n) {
   return new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n ?? 0)
@@ -673,11 +675,11 @@ function Tankungen({ fahrzeug, confirm, onAenderung }) {
               <input className="input tabular-nums" value={neu.menge}
                      onChange={(e) => setNeu({ ...neu, menge: e.target.value })} />
               {fahrzeug.antrieb === 'plugin' ? (
-                <select className="input w-20" aria-label="Einheit" value={neu.einheit}
+                <Auswahl className="input w-20" aria-label="Einheit" value={neu.einheit}
                         onChange={(e) => setNeu({ ...neu, einheit: e.target.value })}>
                   <option value="liter">l</option>
                   <option value="kwh">kWh</option>
-                </select>
+                </Auswahl>
               ) : (
                 <span className="self-center text-sm text-gray-500 px-1">{einheitLabel}</span>
               )}
@@ -685,7 +687,7 @@ function Tankungen({ fahrzeug, confirm, onAenderung }) {
           </div>
           <div>
             <label className="label">Buchung</label>
-            <select className="input" value={neu.buchung_id}
+            <Auswahl titel="Buchung" className="input" value={neu.buchung_id}
                     onChange={(e) => setNeu({ ...neu, buchung_id: e.target.value })}>
               <option value="">– keine –</option>
               {offen.map((o) => (
@@ -693,7 +695,7 @@ function Tankungen({ fahrzeug, confirm, onAenderung }) {
                   {fmtDatum(o.datum)} · {euro(Math.abs(o.betrag))} · {o.empfaenger || 'ohne Empfänger'}
                 </option>
               ))}
-            </select>
+            </Auswahl>
           </div>
           <div>
             <label className="label">Betrag</label>
@@ -845,10 +847,10 @@ function Jahresstand({ fahrzeug, staende, weitereDaten = [], confirm, onAenderun
         </div>
         <div>
           <label className="label">Art</label>
-          <select className="input" value={neu.art} onChange={(e) => setNeu({ ...neu, art: e.target.value })}>
+          <Auswahl titel="Art" className="input" value={neu.art} onChange={(e) => setNeu({ ...neu, art: e.target.value })}>
             <option value="jahr">Jahresstand (31.12.)</option>
             <option value="zwischen">Zwischenstand</option>
-          </select>
+          </Auswahl>
         </div>
         <div>
           <label className="label">Notiz</label>
@@ -968,7 +970,7 @@ function Kosten({ fahrzeug, daten, kategorien, istAdmin, onAenderung }) {
                       <td className="py-1.5">{z.kategorie_name}</td>
                       <td className="py-1.5 px-2">
                         {istAdmin ? (
-                          <select
+                          <Auswahl
                             className="input py-1 text-sm"
                             aria-label={`Folgejahr-Regel für ${z.kategorie_name}`}
                             value={z.folgejahr_ab_monat ?? ''}
@@ -978,7 +980,7 @@ function Kosten({ fahrzeug, daten, kategorien, istAdmin, onAenderung }) {
                             {FOLGEJAHR_MONATE.map(([m, name]) => (
                               <option key={m} value={m}>Zahlungen ab {name}</option>
                             ))}
-                          </select>
+                          </Auswahl>
                         ) : (
                           <span className="text-gray-600">
                             {z.folgejahr_ab_monat
@@ -1515,12 +1517,12 @@ function Stammdaten({
           </div>
           <div>
             <label className="label">Antrieb</label>
-            <select className="input" value={f.antrieb} disabled={!istAdmin}
+            <Auswahl titel="Antrieb" className="input" value={f.antrieb} disabled={!istAdmin}
                     onChange={(e) => set('antrieb', e.target.value)}>
               {Object.entries(ANTRIEB_LABEL).map(([wert, text]) => (
                 <option key={wert} value={wert}>{text}</option>
               ))}
-            </select>
+            </Auswahl>
             <p className="text-xs text-gray-500 mt-1">Bestimmt die Einheit der Tankungen: Liter oder kWh.</p>
           </div>
           <div>
@@ -1535,11 +1537,11 @@ function Stammdaten({
           </div>
           <div>
             <label className="label">Konto</label>
-            <select className="input" value={f.konto_id} disabled={!istAdmin}
+            <Auswahl titel="Konto" className="input" value={f.konto_id} disabled={!istAdmin}
                     onChange={(e) => set('konto_id', e.target.value)}>
               <option value="">– keines –</option>
-              {konten.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
-            </select>
+              {kontoOptionen(konten)}
+            </Auswahl>
           </div>
           <div className="md:col-span-2">
             <label className="label">Fahrgestellnummer</label>

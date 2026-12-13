@@ -1,43 +1,19 @@
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../AuthContext'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { HilfeProvider } from '../HilfeContext'
 import HilfePanel from './HilfePanel'
 import HilfeKnopf from './HilfeKnopf'
 import ThemeSchalter from './ThemeSchalter'
+import MenueBearbeiten from './MenueBearbeiten'
+import { PencilIcon } from './icons'
 import { systemApi, updateApi } from '../api'
 import { tabellenBeobachten } from './tabelleMobil'
+import { ALLE_EINTRAEGE, DASHBOARD, HILFE, eintrag, gruppenLabel } from '../menue'
 
-export const navItems = [
-  { to: '/', label: 'Dashboard', end: true },
-  { to: '/buchungen', label: 'Buchungen' },
-  { to: '/haushaltsbuch', label: 'Haushaltsbuch' },
-  { to: '/geschaefte', label: 'Geschäfte' },
-  { to: '/statistik', label: 'Statistik' },
-  { to: '/liquiditaet', label: 'Liquidität' },
-  { to: '/wiederkehrend', label: 'Wiederkehrend' },
-  { to: '/vertraege', label: 'Verträge' },
-  { to: '/import', label: 'Kontoauszug-Import' },
-  { to: '/amazon-bestellungen', label: 'Amazon-Bestellungen' },
-  { to: '/konten', label: 'Konten' },
-  { to: '/kategorien', label: 'Kategorien' },
-  { to: '/projekte', label: 'Projekte' },
-  { to: '/gebaeude', label: 'Gebäude' },
-  { to: '/fahrzeuge', label: 'Fahrzeuge' },
-  { to: '/empfaenger', label: 'Empfänger' },
-  { to: '/hilfe', label: 'Hilfe' },
-]
-
-function ladeVersteckteModule() {
-  try { return JSON.parse(localStorage.getItem('versteckte_module') || '[]') } catch { return [] }
+function GruppenKopf({ children }) {
+  return <div className="pt-3 pb-1 px-1 text-xs text-gray-400 uppercase tracking-wider">{children}</div>
 }
-
-const adminItems = [
-  { to: '/benutzer', label: 'Benutzer' },
-  { to: '/einstellungen', label: 'Einstellungen' },
-]
-
-const ALLE_NAV = [...navItems, ...adminItems]
 
 function NavItem({ to, label, end, onClick }) {
   return (
@@ -59,11 +35,11 @@ function NavItem({ to, label, end, onClick }) {
 }
 
 export default function Layout() {
-  const { user, logout } = useAuth()
+  const { user, logout, menue, menueSpeichern } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
-  const [versteckt, setVersteckt] = useState(ladeVersteckteModule)
+  const [bearbeiten, setBearbeiten] = useState(false)
   const [version, setVersion] = useState('')
   const [neueVersion, setNeueVersion] = useState('')
 
@@ -84,13 +60,7 @@ export default function Layout() {
   }, [])
 
   useEffect(() => {
-    const handler = () => setVersteckt(ladeVersteckteModule())
-    window.addEventListener('versteckte_module_geaendert', handler)
-    return () => window.removeEventListener('versteckte_module_geaendert', handler)
-  }, [])
-
-  useEffect(() => {
-    const item = ALLE_NAV.find(n =>
+    const item = ALLE_EINTRAEGE.find(n =>
       n.end ? location.pathname === n.to : location.pathname.startsWith(n.to)
     )
     document.title = item ? `${item.label} · Haushaltsfinanzen` : 'Haushaltsfinanzen'
@@ -98,7 +68,15 @@ export default function Layout() {
 
   useEffect(() => {
     setMenuOpen(false)
+    setBearbeiten(false)
   }, [location.pathname])
+
+  const menueSchliessen = () => {
+    setMenuOpen(false)
+    setBearbeiten(false)
+  }
+
+  const istAdmin = user?.rolle === 'admin'
 
   // Handy-Karten: Spaltenüberschriften an die Zellen (siehe tabelleMobil.js).
   useEffect(() => tabellenBeobachten(), [])
@@ -108,13 +86,15 @@ export default function Layout() {
     navigate('/login')
   }
 
-  const sidebarContent = (closeOnClick) => (
+  const sidebarContent = (closeOnClick) => {
+    const schliessen = closeOnClick ? () => setMenuOpen(false) : undefined
+    return (
     <>
       <div className="px-4 py-3 border-b border-gray-700 flex items-center justify-between">
         <h1 className="font-bold text-white text-sm leading-tight">Haushalts-<br/>finanzen</h1>
         {closeOnClick && (
           <button
-            onClick={() => setMenuOpen(false)}
+            onClick={menueSchliessen}
             className="text-gray-400 hover:text-white p-1 -mr-1"
             aria-label="Menü schließen"
           >
@@ -124,20 +104,50 @@ export default function Layout() {
           </button>
         )}
       </div>
+      {bearbeiten ? (
+        <MenueBearbeiten
+          menue={menue}
+          admin={istAdmin}
+          onAendern={menueSpeichern}
+          onZuruecksetzen={() => menueSpeichern(null)}
+          onFertig={() => setBearbeiten(false)}
+        />
+      ) : (
+      <>
       <nav className="flex-1 py-2 space-y-0.5 px-2 overflow-y-auto">
-        {navItems.filter(item => !versteckt.includes(item.to)).map(item => (
-          <NavItem key={item.to} {...item} onClick={closeOnClick ? () => setMenuOpen(false) : undefined} />
-        ))}
-        {user?.rolle === 'admin' && (
+        <NavItem {...DASHBOARD} onClick={schliessen} />
+        {/* Eine Gruppe ohne sichtbaren Eintrag faellt samt Ueberschrift weg */}
+        {menue.gruppen.map(gid => {
+          const sichtbar = menue.eintraege[gid].filter(to => !menue.versteckt.includes(to))
+          if (!sichtbar.length) return null
+          return (
+            <Fragment key={gid}>
+              <GruppenKopf>{gruppenLabel(gid)}</GruppenKopf>
+              {sichtbar.map(to => <NavItem key={to} {...eintrag(to)} onClick={schliessen} />)}
+            </Fragment>
+          )
+        })}
+        {istAdmin && (
           <>
-            <div className="pt-2 pb-1 px-1 text-xs text-gray-500 uppercase tracking-wider">Admin</div>
-            {adminItems.map(item => (
-              <NavItem key={item.to} {...item} onClick={closeOnClick ? () => setMenuOpen(false) : undefined} />
-            ))}
+            <GruppenKopf>Admin</GruppenKopf>
+            {menue.admin.map(to => <NavItem key={to} {...eintrag(to)} onClick={schliessen} />)}
           </>
         )}
       </nav>
       <div className="p-3 border-t border-gray-700 shrink-0">
+        <NavLink
+          to={HILFE.to}
+          onClick={schliessen}
+          className={({ isActive }) =>
+            `flex items-center gap-1.5 text-xs mb-2 transition-colors ${isActive ? 'text-white' : 'text-gray-300 hover:text-white'}`
+          }
+        >
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01" />
+          </svg>
+          {HILFE.label}
+        </NavLink>
         <div className="mb-1">
           <div className="text-xs text-gray-400 truncate">{user?.name} ({user?.rolle})</div>
           {version && (
@@ -163,11 +173,24 @@ export default function Layout() {
           <button onClick={handleLogout} className="text-xs text-gray-400 hover:text-white transition-colors">
             Abmelden
           </button>
-          <ThemeSchalter />
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setBearbeiten(true)}
+              title="Menü anpassen"
+              aria-label="Menü anpassen"
+              className="text-gray-400 hover:text-white transition-colors"
+            >
+              <PencilIcon className="w-4 h-4" />
+            </button>
+            <ThemeSchalter />
+          </div>
         </div>
       </div>
+      </>
+      )}
     </>
-  )
+    )
+  }
 
   return (
     <HilfeProvider>
@@ -188,7 +211,8 @@ export default function Layout() {
       </header>
 
       {/* Desktop Sidebar */}
-      <aside className="navflaeche hidden md:flex w-44 text-gray-200 flex-col shrink-0">
+      {/* Beim Anpassen breiter: Griff, Pfeile und Auge brauchen Platz neben dem Namen */}
+      <aside className={`navflaeche hidden md:flex ${bearbeiten ? 'w-64' : 'w-44'} text-gray-200 flex-col shrink-0`}>
         {sidebarContent(false)}
       </aside>
 
@@ -197,7 +221,7 @@ export default function Layout() {
         <div className="md:hidden fixed inset-0 z-50 flex">
           <div
             className="fixed inset-0 bg-black/50"
-            onClick={() => setMenuOpen(false)}
+            onClick={menueSchliessen}
           />
           <aside className="navflaeche relative w-64 max-w-[80vw] text-gray-200 flex flex-col h-full shadow-xl">
             {sidebarContent(true)}

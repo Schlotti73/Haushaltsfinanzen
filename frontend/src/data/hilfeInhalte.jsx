@@ -1,4 +1,5 @@
 import { HilfeFlow, HilfeKasten, HilfeSchritt, HilfeVerzweigung } from '../components/HilfeDiagramm'
+import { ALLE_EINTRAEGE } from '../menue'
 
 function ErsteSchritte() {
   return (
@@ -10,7 +11,10 @@ function ErsteSchritte() {
       <p>
         <span className="font-medium">Auf dem Handy</span> werden Listen zu Karten: jede Zeile eine
         Karte, jede Angabe mit ihrer Spaltenüberschrift. Tabellen mit Monaten oder Jahren als Spalten
-        scrollen stattdessen waagerecht, die erste Spalte bleibt dabei stehen.
+        scrollen stattdessen waagerecht, die erste Spalte bleibt dabei stehen. Auswahlfelder (Konto,
+        Status, Empfänger …) öffnen sich als Liste von unten: ein Tipp wählt, Tippen daneben schließt
+        ohne Änderung. Konten stehen dort – wie auch am Rechner – nach Art gruppiert (Giro-, Sparkonten,
+        Darlehen …), inaktive am Ende; lange Listen ab zwölf Einträgen haben oben ein Suchfeld.
       </p>
       <ol className="list-decimal list-inside space-y-1.5">
         <li><span className="font-medium">Kategorien</span> – der Baum, nach dem später alles ausgewertet wird.</li>
@@ -1005,10 +1009,10 @@ function Einstellungen() {
       <ul className="list-disc list-inside space-y-1.5">
         <li>
           <span className="font-medium">Allgemein</span> – Über diese Anwendung (Name, laufende
-          Version, Lizenz, Verweis auf den Quelltext), Programm-Update (unten ausführlich),
-          Darstellung hell oder dunkel und welche Module in der Navigation stehen. Die beiden
-          letzten gelten nur in <em>diesem</em> Browser. Liegt ein Update bereit, trägt der Reiter
-          einen blauen Punkt.
+          Version, Lizenz, Verweis auf den Quelltext), Programm-Update (unten ausführlich) und
+          Darstellung hell oder dunkel – die gilt nur in <em>diesem</em> Browser. Welche Module im
+          Menü stehen, stellt jeder Benutzer im Menü selbst ein (siehe „Menü anpassen“). Liegt ein
+          Update bereit, trägt der Reiter einen blauen Punkt.
         </li>
         <li><span className="font-medium">Sicherheit</span> – die Zwei-Faktor-Anmeldung.</li>
         <li>
@@ -1455,6 +1459,48 @@ function AmazonBestellungen() {
   )
 }
 
+function MenueAnpassen() {
+  return (
+    <>
+      <p>
+        Das Menü links ist nach dem geordnet, was man auf der Seite tut: <span className="font-medium">Überblick</span>{' '}
+        (Liquidität, Statistik), <span className="font-medium">Erfassen</span> (Buchungen, Haushaltsbuch,
+        Kontoauszug-Import, Amazon-Bestellungen, Wiederkehrend), <span className="font-medium">Bereiche</span>{' '}
+        (Verträge, Projekte, Gebäude, Fahrzeuge) und <span className="font-medium">Stammdaten</span> (Konten,
+        Kategorien, Geschäfte, Empfänger). Das Dashboard steht immer oben, die Administration immer am Ende,
+        die Hilfe unten neben „Abmelden“.
+      </p>
+      <p>
+        Der <span className="font-medium">Stift</span> unten im Menü schaltet in den Bearbeitungsmodus. Dort lassen
+        sich Einträge innerhalb ihrer Gruppe und die Gruppen untereinander verschieben – durch Ziehen am Griff
+        oder mit den Pfeilen, die auch auf dem Handy funktionieren. Das <span className="font-medium">Auge</span>{' '}
+        blendet einen Eintrag aus; ausgeblendete stehen im Bearbeitungsmodus durchgestrichen da und lassen sich
+        so wieder einblenden. Eine Gruppe, deren Einträge alle ausgeblendet sind, verschwindet samt Überschrift.
+        „Zurücksetzen“ stellt die ursprüngliche Anordnung wieder her, „Fertig“ schließt den Modus – gespeichert
+        ist jede Änderung sofort.
+      </p>
+      <ul className="list-disc list-inside space-y-1.5">
+        <li>
+          Ein Eintrag bleibt in seiner Gruppe. So weiß auch ein neues Modul, wohin es gehört: es erscheint nach
+          einem Update sichtbar am Ende seiner Gruppe, die eigene Anordnung bleibt sonst stehen.
+        </li>
+        <li>
+          Dashboard, Benutzer und Einstellungen lassen sich nicht ausblenden – ohne Einstellungen gäbe es auch
+          kein Update mehr. Die Hilfe ist ohnehin über den Knopf am Rand erreichbar.
+        </li>
+        <li>
+          Die Anordnung gehört zum Benutzer, nicht zum Browser: sie gilt am Rechner und auf dem Handy gleich,
+          und jeder Benutzer hat seine eigene.
+        </li>
+        <li>
+          Ein ausgeblendetes Haushaltsbuch wirkt auch in den Buchungen: dort wird dann keine Verknüpfung zum
+          Haushaltsbuch angeboten.
+        </li>
+      </ul>
+    </>
+  )
+}
+
 export const HILFE_ABSCHNITTE = [
   // Gruppe "bereiche": ein Abschnitt je Menuepunkt.
   { id: 'dashboard', gruppe: 'bereiche', titel: 'Dashboard', Inhalt: Dashboard },
@@ -1476,34 +1522,12 @@ export const HILFE_ABSCHNITTE = [
 
   // Gruppe "uebergreifend": Ketten und Regeln, die mehrere Seiten verbinden.
   { id: 'erste-schritte', gruppe: 'uebergreifend', titel: 'Erste Schritte', standardOffen: true, Inhalt: ErsteSchritte },
+  { id: 'menue-anpassen', gruppe: 'uebergreifend', titel: 'Menü – Gruppen & Anpassen', Inhalt: MenueAnpassen },
   { id: 'import-regeln', gruppe: 'uebergreifend', titel: 'Import-Regeln (Bankrohtext bereinigen)', Inhalt: ImportRegeln },
   { id: 'import-abgleich', gruppe: 'uebergreifend', titel: 'Abgleich beim Import – Dubletten & Treffer', Inhalt: ImportAbgleich },
   { id: 'wiederkehrend-liquiditaet', gruppe: 'uebergreifend', titel: 'Wiederkehrend → Liquiditätsvorschau', Inhalt: WiederkehrendLiquiditaet },
 ]
 
-// Inhaltsverzeichnis der Gruppe "Bereiche", in Menuereihenfolge, damit jeder
-// Menuepunkt auffindbar ist. Liquiditaet und Wiederkehrend zeigen bewusst auf
-// denselben uebergreifenden Abschnitt: ihre Kette ist nur zusammen erklaerbar.
-export const HILFE_BEREICHE = [
-  { label: 'Dashboard', anker: 'dashboard' },
-  { label: 'Buchungen', anker: 'buchungen' },
-  { label: 'Haushaltsbuch', anker: 'haushaltsbuch' },
-  { label: 'Geschäfte', anker: 'empfaenger-link' },
-  { label: 'Statistik', anker: 'statistik' },
-  { label: 'Liquidität', anker: 'wiederkehrend-liquiditaet' },
-  { label: 'Wiederkehrend', anker: 'wiederkehrend-liquiditaet' },
-  { label: 'Verträge', anker: 'vertraege' },
-  { label: 'Kontoauszug-Import', anker: 'pdf-import' },
-  { label: 'Amazon-Bestellungen', anker: 'amazon' },
-  { label: 'Konten', anker: 'konten-darlehen' },
-  { label: 'Kategorien', anker: 'kategorien' },
-  { label: 'Projekte', anker: 'projekte-plan-ist' },
-  { label: 'Gebäude', anker: 'gebaeude' },
-  { label: 'Fahrzeuge', anker: 'fahrzeuge' },
-  { label: 'Empfänger', anker: 'empfaenger' },
-  { label: 'Benutzer', anker: 'benutzer' },
-  { label: 'Einstellungen', anker: 'einstellungen' },
-]
 
 // Route -> Hilfe-Anker fuer den Hilfe-Knopf im Rahmen. Eine Stelle, damit kein
 // Bereich ohne Hilfe bleibt; '/' steht fuer das Dashboard.
@@ -1527,6 +1551,14 @@ export const HILFE_ROUTE_ANKER = {
   '/benutzer': 'benutzer',
   '/einstellungen': 'einstellungen',
 }
+
+// Inhaltsverzeichnis der Gruppe "Bereiche", in der Standard-Reihenfolge des
+// Menues (menue.js), damit jeder Menuepunkt auffindbar ist. Liquiditaet und
+// Wiederkehrend zeigen bewusst auf denselben uebergreifenden Abschnitt: ihre
+// Kette ist nur zusammen erklaerbar.
+export const HILFE_BEREICHE = ALLE_EINTRAEGE
+  .filter(e => HILFE_ROUTE_ANKER[e.to])
+  .map(e => ({ label: e.label, anker: HILFE_ROUTE_ANKER[e.to] }))
 
 export function ankerFuerPfad(pfad) {
   if (!pfad) return null

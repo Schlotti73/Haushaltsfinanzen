@@ -12,11 +12,22 @@ class OrmBase(BaseModel):
 
 
 # ── Benutzer ────────────────────────────────────────────────────────────────
+class MenueAnordnung(BaseModel):
+    """Eigene Anordnung des Seitenmenues. Gespeichert wird, was der Benutzer
+    eingestellt hat; welche Eintraege es gibt, weiss nur das Frontend - es
+    gleicht beim Laden ab, also prueft das Backend nur die Form."""
+    gruppen: List[str] = []
+    eintraege: dict[str, List[str]] = {}
+    admin: List[str] = []
+    versteckt: List[str] = []
+
+
 class BenutzerOut(OrmBase):
     id: int
     name: str
     rolle: str
     aktiv: bool
+    menue: Optional[dict] = None
 
 
 class BenutzerCreate(BaseModel):

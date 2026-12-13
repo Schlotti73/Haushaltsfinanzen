@@ -4,6 +4,7 @@ import { useAuth } from '../AuthContext'
 import { useConfirm } from '../components/useConfirm'
 import Modal from '../components/Modal'
 import { PencilIcon } from '../components/icons'
+import Auswahl from '../components/Auswahl'
 
 const ARTEN = ['ausgabe', 'einnahme', 'beides']
 
@@ -69,20 +70,20 @@ export default function Kategorien() {
             <div><label className="label">Name*</label><input className="input" required autoFocus value={katForm.name} onChange={(e) => setKatForm({ ...katForm, name: e.target.value })} /></div>
             <div>
               <label className="label">Art</label>
-              <select className="input" value={katForm.art} onChange={(e) => setKatForm({ ...katForm, art: e.target.value })}>
+              <Auswahl titel="Art" className="input" value={katForm.art} onChange={(e) => setKatForm({ ...katForm, art: e.target.value })}>
                 {ARTEN.map((a) => <option key={a} value={a}>{a}</option>)}
-              </select>
+              </Auswahl>
             </div>
             <div>
               <label className="label">Übergeordnete Kategorie</label>
-              <select className="input" value={katForm.uebergeordnet_id ?? ''} onChange={(e) => setKatForm({ ...katForm, uebergeordnet_id: e.target.value ? parseInt(e.target.value) : null })}>
+              <Auswahl titel="Übergeordnete Kategorie" className="input" value={katForm.uebergeordnet_id ?? ''} onChange={(e) => setKatForm({ ...katForm, uebergeordnet_id: e.target.value ? parseInt(e.target.value) : null })}>
                 <option value="">– keine (Obergruppe) –</option>
                 {flachMitEbene(tree)
                   .filter((o) => o.id !== katForm.id)
                   .map((o) => (
                     <option key={o.id} value={o.id}>{' '.repeat(o.ebene * 3)}{o.name}</option>
                   ))}
-              </select>
+              </Auswahl>
             </div>
             {katForm.id && (
               <div className="flex items-center gap-2">

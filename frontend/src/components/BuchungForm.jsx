@@ -8,6 +8,8 @@ import ImportRegelForm from './ImportRegelForm'
 import { auswaehlbareKonten } from '../kontoAuswahl'
 import { ChevronIcon } from './AufklappPfeil'
 import { useDokumentAnsicht } from './DokumentAnsicht'
+import Auswahl from './Auswahl'
+import { kontoOptionen } from '../kontoOptionen'
 
 
 function fmtBetrag(n) {
@@ -430,12 +432,10 @@ export default function BuchungForm({ initial, konten, kategorien, projekte, onS
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="label">Konto</label>
-                <select className="input" value={form.konto_id} onChange={(e) => setF('konto_id', e.target.value)}>
+                <Auswahl titel="Konto" className="input" value={form.konto_id} onChange={(e) => setF('konto_id', e.target.value)}>
                   <option value="">– kein –</option>
-                  {auswaehlbareKonten(konten, form.konto_id).map((k) => (
-                    <option key={k.id} value={k.id}>{k.name}{k.aktiv ? '' : ' (inaktiv)'}</option>
-                  ))}
-                </select>
+                  {kontoOptionen(auswaehlbareKonten(konten, form.konto_id))}
+                </Auswahl>
               </div>
               <div>
                 <label className="label">Kategorie</label>
@@ -449,17 +449,17 @@ export default function BuchungForm({ initial, konten, kategorien, projekte, onS
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="label">Projekt</label>
-                <select className="input" value={form.projekt_id} onChange={(e) => setF('projekt_id', e.target.value)}>
+                <Auswahl titel="Projekt" className="input" value={form.projekt_id} onChange={(e) => setF('projekt_id', e.target.value)}>
                   <option value="">– keins –</option>
                   {projekte.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
+                </Auswahl>
               </div>
               <div>
                 <label className="label">Status</label>
-                <select className="input" value={form.status} onChange={(e) => setF('status', e.target.value)}>
+                <Auswahl titel="Status" className="input" value={form.status} onChange={(e) => setF('status', e.target.value)}>
                   <option value="gebucht">Gebucht</option>
                   <option value="geplant">Geplant</option>
-                </select>
+                </Auswahl>
               </div>
             </div>
             <div>

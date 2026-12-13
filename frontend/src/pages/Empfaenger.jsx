@@ -4,6 +4,7 @@ import { useConfirm } from '../components/useConfirm'
 import KategorieSelect from '../components/KategorieSelect'
 import Modal from '../components/Modal'
 import { PencilIcon } from '../components/icons'
+import Auswahl from '../components/Auswahl'
 
 export default function Empfaenger() {
   const { confirm, dialog } = useConfirm()
@@ -104,7 +105,8 @@ export default function Empfaenger() {
             <span className="text-sm font-medium text-orange-800">
               „{mergeVon.name}" zusammenführen mit:
             </span>
-            <select
+            <Auswahl
+              titel="Zusammenführen mit"
               className="input py-1 text-sm flex-1 min-w-[200px]"
               value={mergeZiel}
               onChange={e => setMergeZiel(e.target.value)}
@@ -113,7 +115,7 @@ export default function Empfaenger() {
               {liste.filter(e => e.id !== mergeVon.id).map(e => (
                 <option key={e.id} value={e.id}>{e.name}</option>
               ))}
-            </select>
+            </Auswahl>
             <button className="btn-primary btn-sm" disabled={!mergeZiel} onClick={merge}>Zusammenführen</button>
             <button className="btn-secondary btn-sm" onClick={() => setMergeVon(null)}>Abbrechen</button>
           </div>

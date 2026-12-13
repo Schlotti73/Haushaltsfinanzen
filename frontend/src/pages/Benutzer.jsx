@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { useConfirm } from '../components/useConfirm'
 import Modal from '../components/Modal'
 import { PencilIcon } from '../components/icons'
+import Auswahl from '../components/Auswahl'
 
 export default function Benutzer() {
   const { confirm, dialog } = useConfirm()
@@ -89,10 +90,10 @@ export default function Benutzer() {
             <div><label className="label">{form.id ? 'Neues Passwort (leer = unverändert)' : 'Passwort*'}</label><input className="input" type="password" required={!form.id} autoFocus={!!form.id} value={form.passwort} onChange={(e) => setForm({ ...form, passwort: e.target.value })} /></div>
             <div>
               <label className="label">Rolle</label>
-              <select className="input" value={form.rolle} onChange={(e) => setForm({ ...form, rolle: e.target.value })}>
+              <Auswahl titel="Rolle" className="input" value={form.rolle} onChange={(e) => setForm({ ...form, rolle: e.target.value })}>
                 <option value="bearbeiter">Bearbeiter</option>
                 <option value="admin">Admin</option>
-              </select>
+              </Auswahl>
             </div>
             {form.id && (
               <div className="flex items-center gap-2">

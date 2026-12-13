@@ -27,6 +27,11 @@ class Benutzer(Base):
     mfa_aktiv: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # Wiederherstellungscodes, bcrypt-gehasht, als JSON-Liste
     mfa_recovery: Mapped[Optional[str]] = mapped_column(Text)
+    # Eigene Anordnung des Seitenmenues: Reihenfolge der Gruppen, der Eintraege
+    # je Gruppe und die ausgeblendeten Eintraege (Pfade wie "/buchungen").
+    # NULL = Standard. Der Abgleich mit der Standard-Anordnung (neue Module ans
+    # Gruppenende, entfallene raus) passiert im Frontend, siehe menue.js.
+    menue: Mapped[Optional[dict]] = mapped_column(JSON)
 
     __table_args__ = (CheckConstraint("rolle IN ('admin', 'bearbeiter')", name="ck_benutzer_rolle"),)
 

@@ -1,3 +1,5 @@
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -9,7 +11,7 @@ from app.auth import (
 )
 from app.database import get_db
 from app.models import Benutzer
-from app.schemas import BenutzerCreate, BenutzerOut, BenutzerUpdate, LoginRequest
+from app.schemas import BenutzerCreate, BenutzerOut, BenutzerUpdate, LoginRequest, MenueAnordnung
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -39,7 +41,7 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
 
     token = session_erstellen(user.id)
     response.set_cookie("finanz_session", token, httponly=True, samesite="lax", max_age=60 * 60 * 8)
-    return {"id": user.id, "name": user.name, "rolle": user.rolle}
+    return {"id": user.id, "name": user.name, "rolle": user.rolle, "menue": user.menue}
 
 
 @router.get("/mfa/status")
@@ -101,6 +103,17 @@ def logout(response: Response, _=Depends(get_current_user)):
 
 @router.get("/me", response_model=BenutzerOut)
 def me(user: Benutzer = Depends(get_current_user)):
+    return user
+
+
+# Jeder Benutzer ordnet sein eigenes Menue - deshalb kein require_admin.
+# Ohne Body (null) gilt wieder die Standard-Anordnung.
+@router.put("/me/menue", response_model=BenutzerOut)
+def menue_speichern(body: Optional[MenueAnordnung] = None, db: Session = Depends(get_db),
+                    user: Benutzer = Depends(get_current_user)):
+    user.menue = body.model_dump() if body else None
+    db.commit()
+    db.refresh(user)
     return user
 
 

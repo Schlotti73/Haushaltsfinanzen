@@ -5,6 +5,8 @@ import KategorieSelect from '../components/KategorieSelect'
 import CurrencyInput from '../components/CurrencyInput'
 import Modal from '../components/Modal'
 import { PencilIcon } from '../components/icons'
+import Auswahl from '../components/Auswahl'
+import { kontoOptionen } from '../kontoOptionen'
 
 function fmt(n) {
   return new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n)
@@ -184,19 +186,19 @@ function WbDialog({ initial, konten, kategorien, empfaenger, onSave, onClose }) 
         </div>
         <div>
           <label className="label" htmlFor="wb-rhythmus">Rhythmus</label>
-          <select id="wb-rhythmus" className="input" value={f.rhythmus} onChange={e => set('rhythmus', e.target.value)}>
+          <Auswahl titel="Rhythmus" id="wb-rhythmus" className="input" value={f.rhythmus} onChange={e => set('rhythmus', e.target.value)}>
             <option value="monatlich">Monatlich</option>
             <option value="zweimonatlich">Alle 2 Monate</option>
             <option value="quartal">Quartalsweise</option>
             <option value="jaehrlich">Jährlich</option>
-          </select>
+          </Auswahl>
         </div>
         <div>
           <label className="label" htmlFor="wb-konto">Konto</label>
-          <select id="wb-konto" className="input" value={f.konto_id} onChange={e => set('konto_id', e.target.value)}>
+          <Auswahl titel="Konto" id="wb-konto" className="input" value={f.konto_id} onChange={e => set('konto_id', e.target.value)}>
             <option value="">– kein –</option>
-            {konten.map(k => <option key={k.id} value={k.id}>{k.name}</option>)}
-          </select>
+            {kontoOptionen(konten)}
+          </Auswahl>
         </div>
         <div>
           <label className="label">Kategorie</label>
@@ -584,10 +586,10 @@ export default function Wiederkehrend() {
         </div>
         <div>
           <label className="label" htmlFor="wb-filter-konto">Konto</label>
-          <select id="wb-filter-konto" className="input" value={filterKonto} onChange={e => setFilterKonto(e.target.value)}>
+          <Auswahl titel="Konto" id="wb-filter-konto" className="input" value={filterKonto} onChange={e => setFilterKonto(e.target.value)}>
             <option value="">Alle</option>
-            {konten.map(k => <option key={k.id} value={k.id}>{k.name}</option>)}
-          </select>
+            {kontoOptionen(konten)}
+          </Auswahl>
         </div>
         <label className="flex items-center gap-2 text-sm text-gray-700 min-h-[38px]">
           <input type="checkbox" className="haken" checked={nurLuecken} onChange={e => setNurLuecken(e.target.checked)} />

@@ -11,6 +11,8 @@ import { useConfirm } from '../components/useConfirm'
 import KategorieSelect from '../components/KategorieSelect'
 import { PencilIcon } from '../components/icons'
 import { useDokumentAnsicht } from '../components/DokumentAnsicht'
+import Auswahl from '../components/Auswahl'
+import { kontoOptionen } from '../kontoOptionen'
 
 function fmt(n) {
   return new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n ?? 0)
@@ -300,7 +302,7 @@ function VertragForm({ initial, kategorien, konten, empfaenger, fahrzeuge, gebae
               <div>
                 <label className="label">Gehört zu</label>
                 {bezugArt === 'wahl' ? (
-                  <select className="input" value={bezugWert} onChange={e => setBezug(e.target.value)}>
+                  <Auswahl titel="Gehört zu" className="input" value={bezugWert} onChange={e => setBezug(e.target.value)}>
                     <option value="">– nichts –</option>
                     {(fahrzeuge || []).length > 0 && (
                       <optgroup label="Fahrzeug">
@@ -312,17 +314,17 @@ function VertragForm({ initial, kategorien, konten, empfaenger, fahrzeuge, gebae
                         {gebaeude.map(x => <option key={`g${x.id}`} value={`g:${x.id}`}>{x.name}</option>)}
                       </optgroup>
                     )}
-                  </select>
+                  </Auswahl>
                 ) : bezugArt === 'fahrzeug' ? (
-                  <select className="input" value={f.fahrzeug_id || ''} onChange={e => set('fahrzeug_id', e.target.value)}>
+                  <Auswahl titel="Fahrzeug" className="input" value={f.fahrzeug_id || ''} onChange={e => set('fahrzeug_id', e.target.value)}>
                     <option value="">– keinem Fahrzeug –</option>
                     {(fahrzeuge || []).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
-                  </select>
+                  </Auswahl>
                 ) : (
-                  <select className="input" value={f.gebaeude_id || ''} onChange={e => set('gebaeude_id', e.target.value)}>
+                  <Auswahl titel="Gebäude" className="input" value={f.gebaeude_id || ''} onChange={e => set('gebaeude_id', e.target.value)}>
                     <option value="">– keinem Gebäude –</option>
                     {(gebaeude || []).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
-                  </select>
+                  </Auswahl>
                 )}
                 <p className="text-xs text-gray-500 mt-1">
                   Der Vertrag bleibt hier; Fahrzeug bzw. Gebäude zeigt ihn mit an.
@@ -355,10 +357,10 @@ function VertragForm({ initial, kategorien, konten, empfaenger, fahrzeuge, gebae
               <div key={feld.key}>
                 <label className="label">{feld.label}{feld.einheit ? ` (${feld.einheit})` : ''}</label>
                 {feld.typ === 'auswahl' ? (
-                  <select className="input" value={f.zusatz[feld.key] || ''} onChange={e => setZusatz(feld.key, e.target.value)}>
+                  <Auswahl titel={feld.label} className="input" value={f.zusatz[feld.key] || ''} onChange={e => setZusatz(feld.key, e.target.value)}>
                     <option value="">–</option>
                     {feld.optionen.map(o => <option key={o} value={o}>{o}</option>)}
-                  </select>
+                  </Auswahl>
                 ) : (
                   <input className="input"
                          type={feld.typ === 'datum' ? 'date' : feld.typ === 'text' ? 'text' : 'number'}
@@ -412,12 +414,12 @@ function VertragForm({ initial, kategorien, konten, empfaenger, fahrzeuge, gebae
             <div className="flex gap-2">
               <input className="input w-24" type="number" min="0" value={f.kuendigungsfrist ?? ''}
                      onChange={e => set('kuendigungsfrist', e.target.value)} />
-              <select className="input" aria-label="Einheit der Frist" value={f.kuendigungsfrist_einheit}
+              <Auswahl className="input" aria-label="Einheit der Frist" value={f.kuendigungsfrist_einheit}
                       onChange={e => set('kuendigungsfrist_einheit', e.target.value)}>
                 <option value="monate">Monate</option>
                 <option value="wochen">Wochen</option>
                 <option value="tage">Tage</option>
-              </select>
+              </Auswahl>
             </div>
           </div>
           <div>
@@ -464,15 +466,15 @@ function VertragForm({ initial, kategorien, konten, empfaenger, fahrzeuge, gebae
           </div>
           <div>
             <label className="label">Konto</label>
-            <select className="input" value={f.konto_id || ''} onChange={e => set('konto_id', e.target.value)}>
+            <Auswahl titel="Konto" className="input" value={f.konto_id || ''} onChange={e => set('konto_id', e.target.value)}>
               <option value="">– keines –</option>
-              {konten.map(k => <option key={k.id} value={k.id}>{k.name}</option>)}
-            </select>
+              {kontoOptionen(konten)}
+            </Auswahl>
             <label className="label mt-3">Empfänger</label>
-            <select className="input" value={f.empfaenger_id || ''} onChange={e => set('empfaenger_id', e.target.value)}>
+            <Auswahl titel="Empfänger" className="input" value={f.empfaenger_id || ''} onChange={e => set('empfaenger_id', e.target.value)}>
               <option value="">– keiner –</option>
               {empfaenger.map(e2 => <option key={e2.id} value={e2.id}>{e2.name}</option>)}
-            </select>
+            </Auswahl>
             <p className="text-xs text-gray-500 mt-1">
               Das weichere Merkmal – es trägt die Zuordnung, wenn der Vertrag über PayPal &amp; Co. bezahlt wird.
             </p>
@@ -792,14 +794,14 @@ function Detail({ vertrag, raten, kategorien, konten, empfaenger, fahrzeuge, geb
           </p>
           {rateWaehlen ? (
             <div className="flex items-center gap-2">
-              <select className="input input-sm" defaultValue="" onChange={e => e.target.value && rateAnhaengen(Number(e.target.value))}>
+              <Auswahl titel="Vorlage" className="input input-sm" defaultValue="" onChange={e => e.target.value && rateAnhaengen(Number(e.target.value))}>
                 <option value="">Vorlage wählen…</option>
                 {freieRaten.map(wb => (
                   <option key={wb.id} value={wb.id}>
                     {wb.empfaenger || 'ohne Empfänger'} · {fmt(wb.betrag)} {RHYTHMUS_LABEL[wb.rhythmus]}
                   </option>
                 ))}
-              </select>
+              </Auswahl>
               <button className="btn btn-secondary btn-sm" onClick={() => setRateWaehlen(false)}>Abbrechen</button>
             </div>
           ) : (
@@ -998,10 +1000,10 @@ function Zuordnung({ konten, onFertig, onNeuLaden }) {
         </div>
         <div>
           <label className="label">Konto</label>
-          <select className="input" value={kontoFilter} onChange={e => setKontoFilter(e.target.value)}>
+          <Auswahl titel="Konto" className="input" value={kontoFilter} onChange={e => setKontoFilter(e.target.value)}>
             <option value="">Alle</option>
-            {konten.map(k => <option key={k.id} value={k.id}>{k.name}</option>)}
-          </select>
+            {kontoOptionen(konten)}
+          </Auswahl>
         </div>
       </div>
 
@@ -1347,10 +1349,10 @@ export default function Vertraege() {
             </button>
           ))}
         </div>
-        <select className="input w-auto" aria-label="Art" value={artFilter} onChange={e => setArtFilter(e.target.value)}>
+        <Auswahl className="input w-auto" aria-label="Art" value={artFilter} onChange={e => setArtFilter(e.target.value)}>
           <option value="">Alle Arten</option>
           {VERTRAGSARTEN.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}
-        </select>
+        </Auswahl>
         <span className="text-xs text-gray-500">{sichtbar.length === 1 ? '1 Vertrag' : `${sichtbar.length} Verträge`}</span>
       </div>
 

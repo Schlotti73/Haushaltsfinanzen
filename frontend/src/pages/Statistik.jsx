@@ -7,6 +7,7 @@ import {
 } from 'chart.js'
 import { Bar, Doughnut, Line } from 'react-chartjs-2'
 import { statistikApi } from '../api'
+import Auswahl from '../components/Auswahl'
 
 ChartJS.register(
   CategoryScale, LinearScale, BarElement,
@@ -81,7 +82,8 @@ function MonatsChart() {
     <div className="card p-4">
       <div className="flex items-center gap-3 mb-4">
         <h2 className="font-semibold text-gray-800">Monatsübersicht</h2>
-        <select
+        <Auswahl
+          titel="Jahr"
           className="input w-auto py-1 text-sm"
           value={jahr}
           onChange={e => setJahr(Number(e.target.value))}
@@ -89,7 +91,7 @@ function MonatsChart() {
           {jahre.map(y => (
             <option key={y} value={y}>{y}</option>
           ))}
-        </select>
+        </Auswahl>
       </div>
       {daten.length === 0
         ? <p className="text-gray-400 text-sm">Keine Daten</p>
@@ -207,7 +209,8 @@ function KategorienChart() {
     <div className="card p-4">
       <div className="flex items-center gap-3 mb-4">
         <h2 className="font-semibold text-gray-800">Ausgaben nach Kategorie</h2>
-        <select
+        <Auswahl
+          titel="Jahr"
           className="input w-auto py-1 text-sm"
           value={jahr}
           onChange={e => setJahr(Number(e.target.value))}
@@ -215,7 +218,7 @@ function KategorienChart() {
           {jahre.map(y => (
             <option key={y} value={y}>{y}</option>
           ))}
-        </select>
+        </Auswahl>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="max-w-xs mx-auto w-full">
@@ -311,7 +314,8 @@ function GeschaefteChart() {
     <div className="card p-4">
       <div className="flex items-center gap-3 mb-2 flex-wrap">
         <h2 className="font-semibold text-gray-800">Ausgaben nach {spalte}</h2>
-        <select
+        <Auswahl
+          titel="Jahr"
           className="input w-auto py-1 text-sm"
           value={jahr}
           onChange={e => setJahr(Number(e.target.value))}
@@ -319,7 +323,7 @@ function GeschaefteChart() {
           {jahre.map(y => (
             <option key={y} value={y}>{y}</option>
           ))}
-        </select>
+        </Auswahl>
         <div className="flex rounded overflow-hidden border border-gray-200 text-sm">
           {[['geschaeft', 'nach Geschäft'], ['kategorie', 'nach Kategorie']].map(([wert, label]) => (
             <button
@@ -411,7 +415,8 @@ function SollIst() {
     <div className="card p-4">
       <div className="flex items-center gap-3 mb-4">
         <h2 className="font-semibold text-gray-800">Soll / Ist-Vergleich</h2>
-        <select
+        <Auswahl
+          titel="Jahr"
           className="input w-auto py-1 text-sm"
           value={jahr}
           onChange={e => setJahr(Number(e.target.value))}
@@ -419,7 +424,7 @@ function SollIst() {
           {jahre.map(y => (
             <option key={y} value={y}>{y}</option>
           ))}
-        </select>
+        </Auswahl>
       </div>
       {daten.length === 0
         ? <p className="text-gray-400 text-sm">Keine Planungsdaten für dieses Jahr</p>
@@ -541,9 +546,9 @@ function Hochrechnung() {
         <h2 className="font-semibold text-gray-800">Hochrechnung: Ergebnis je Monat</h2>
         <label className="flex items-center gap-2 text-sm text-gray-700">
           Vorschau
-          <select className="input w-auto py-1 text-sm" value={monate} onChange={e => setMonate(+e.target.value)}>
+          <Auswahl titel="Vorschau" className="input w-auto py-1 text-sm" value={monate} onChange={e => setMonate(+e.target.value)}>
             {[6, 12, 18, 24].map(m => <option key={m} value={m}>{m} Monate</option>)}
-          </select>
+          </Auswahl>
         </label>
       </div>
       <p className="text-xs text-gray-500">

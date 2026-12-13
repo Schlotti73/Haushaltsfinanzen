@@ -182,6 +182,11 @@ $muster = [ordered]@{
     # steht so in der Betriebsdoku und ist genau richtig dort.
     "Pfad im Benutzerprofil" = '[A-Za-z]:[\\/]Users[\\/][A-Za-z0-9._-]'
     "E-Mail-Adresse"         = '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+    # Jede Amazon-Bestellnummer stammt aus einem echten Konto - als Beispiel im
+    # Docstring stand schon einmal eine aus den eigenen Buchungen. Einzeln in
+    # die Tabu-Liste passen sie nicht, es kommen mit jeder Bestellung neue dazu.
+    # Das Format ist dagegen kein Geheimnis und steht deshalb hier.
+    "Amazon-Bestellnummer"   = '([0-9]{3}|D0[0-9])-[0-9]{7}-[0-9]{7}'
 }
 
 # In der LICENSE steht der Rechteinhaber mit Klarnamen, und das ist der Sinn
@@ -207,12 +212,16 @@ if (Test-Path $tabuDatei) {
 # Eine noreply-Adresse von GitHub ist genau das Gegenteil eines Personenbezugs:
 # sie steht da, damit die echte Adresse nicht dasteht. Ohne diese Ausnahme
 # meldet die Pruefung den Absender dieses Skripts bei jedem Lauf.
-$harmlos = 'users\.noreply\.github\.com'
+# Ebenso die Platzhalter-Bestellnummern aus Doku und Code: nur aus 1234567 und
+# 7654321 gebaut, damit sie keiner echten Bestellung gleichen koennen.
+# Das Harmlose wird aus der Zeile entfernt und das Muster danach noch einmal
+# angelegt - eine Zeile mit Platzhalter *und* echter Nummer bleibt so ein Fund.
+$harmlos = 'users\.noreply\.github\.com|(?<![0-9])([0-9]{3}|D0[0-9])-(1234567|7654321)-(1234567|7654321)(?![0-9])'
 
 $funde = 0
 foreach ($name in $muster.Keys) {
     $treffer = @(git grep -n -I -E -i -e $muster[$name] $Zweig -- @ausnahmen 2>$null |
-                 Where-Object { $_ -notmatch $harmlos })
+                 Where-Object { ($_ -replace $harmlos, '') -match $muster[$name] })
     if ($treffer.Count -gt 0) {
         $funde++
         Write-Host "  [$name] $($treffer.Count) Treffer" -ForegroundColor Yellow

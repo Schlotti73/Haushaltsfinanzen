@@ -16,6 +16,8 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { ChevronIcon } from '../components/AufklappPfeil'
+import Auswahl from '../components/Auswahl'
+import { kontoOptionen } from '../kontoOptionen'
 
 // Kombobox mit früher erfassten Artikel-Bezeichnungen (gleiches Muster wie das
 // Geschäft-Feld) + Hinweis/Rückgängig, falls die OCR-Bezeichnung automatisch
@@ -634,16 +636,14 @@ export default function Haushaltsbuch() {
           {formular.bezahlart !== 'bar' && (
             <div>
               <label className="label">Konto</label>
-              <select
+              <Auswahl titel="Konto"
                 className="input"
                 value={formular.konto_id}
                 onChange={e => set('konto_id', e.target.value)}
               >
                 <option value="">– auswählen –</option>
-                {girokonten.map(k => (
-                  <option key={k.id} value={k.id}>{k.name}</option>
-                ))}
-              </select>
+                {kontoOptionen(girokonten)}
+              </Auswahl>
             </div>
           )}
 

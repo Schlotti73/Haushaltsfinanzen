@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { einstellungenApi } from '../api'
 import AufklappPfeil from './AufklappPfeil'
+import Auswahl from './Auswahl'
 
 function fmt(n) {
   return new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n)
@@ -338,10 +339,10 @@ function MusterDetail({ muster, zielAttribute, onGeaendert, onLoeschen, setMeldu
             {pending && pending.w >= 0.01 && (
               <div className="flex items-center gap-2 text-xs bg-amber-50 border border-amber-200 rounded px-2 py-1.5">
                 <span className="text-amber-800">Bereich → Attribut:</span>
-                <select className="input py-0.5 text-xs" defaultValue="" onChange={e => bestaetigeMarkierung(e.target.value)}>
+                <Auswahl titel="Attribut" className="input py-0.5 text-xs" defaultValue="" onChange={e => bestaetigeMarkierung(e.target.value)}>
                   <option value="" disabled>– wählen –</option>
                   {zielAttribute.map(z => <option key={z.attribut} value={z.attribut}>{z.label}</option>)}
-                </select>
+                </Auswahl>
                 <button className="text-gray-500 hover:underline" onClick={() => setPending(null)}>verwerfen</button>
               </div>
             )}

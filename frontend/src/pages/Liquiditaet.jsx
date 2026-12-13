@@ -6,6 +6,8 @@ import {
   Title, Tooltip, Legend, Filler,
 } from 'chart.js'
 import { statistikApi, kontenApi, generierungApi } from '../api'
+import Auswahl from '../components/Auswahl'
+import { kontoOptionen } from '../kontoOptionen'
 
 ChartJS.register(CategoryScale, LinearScale, LineElement, PointElement, Title, Tooltip, Legend, Filler)
 
@@ -80,20 +82,18 @@ export default function Liquiditaet() {
       <div className="card p-4 mb-4 flex flex-wrap gap-4 items-end">
         <div>
           <label className="label">Konto</label>
-          <select className="input" value={kontoId} onChange={e => setKontoId(e.target.value)}>
+          <Auswahl titel="Konto" className="input" value={kontoId} onChange={e => setKontoId(e.target.value)}>
             <option value="">Alle Girokonten zusammen</option>
-            {konten.filter(k => k.typ === 'giro').map(k => (
-              <option key={k.id} value={k.id}>{k.name}</option>
-            ))}
-          </select>
+            {kontoOptionen(konten.filter(k => k.typ === 'giro'))}
+          </Auswahl>
         </div>
         <div>
           <label className="label">Vorschau-Zeitraum</label>
-          <select className="input" value={monate} onChange={e => setMonate(Number(e.target.value))}>
+          <Auswahl titel="Vorschau-Zeitraum" className="input" value={monate} onChange={e => setMonate(Number(e.target.value))}>
             {[3, 6, 12, 18, 24].map(m => (
               <option key={m} value={m}>{m} Monate</option>
             ))}
-          </select>
+          </Auswahl>
         </div>
         <button className="btn btn-secondary btn-sm" onClick={handleGenerierungVorschau}>
           Geplante Buchungen prüfen

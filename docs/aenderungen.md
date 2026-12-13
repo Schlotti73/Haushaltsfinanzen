@@ -18,6 +18,24 @@ findet das Skript den Abschnitt nicht.
 Versionen bis v0.6.1 stehen als Releases im archivierten
 [Paket-Repository](https://github.com/Schlotti73/Haushaltsfinanz-Releases/releases).
 
+## v0.11.0 — 2026-12-13
+
+**Menü in Gruppen, eigene Anordnung.** Das Seitenmenü ist geordnet nach
+Überblick, Erfassen, Bereiche und Stammdaten; die Hilfe steht unten neben
+„Abmelden“. Über den Stift unten im Menü lassen sich Einträge innerhalb ihrer
+Gruppe und die Gruppen selbst verschieben – durch Ziehen oder mit Pfeilen –
+und Einträge aus- und wieder einblenden. Die Anordnung gehört zum Benutzer und
+gilt auf jedem Gerät; die bisher nur im Browser gespeicherten ausgeblendeten
+Module werden beim ersten Laden übernommen. Der Abschnitt „Module in der
+Navigation“ in den Einstellungen entfällt.
+
+**Auswahlfelder auf dem Handy.** Statt der Auswahl des Betriebssystems –
+bildschirmhohe Liste, riesige Zeilen – öffnen Auswahlfelder auf dem Handy eine
+Liste von unten in der Optik der App. Konten sind überall nach Art gruppiert
+(Girokonten, Sparkonten, Darlehen, Kredite, Depots, inaktive am Ende), auf dem
+Rechner als Zwischenüberschriften im gewohnten Auswahlfeld. Listen ab zwölf
+Einträgen bekommen ein Suchfeld.
+
 ## v0.10.0 — 2026-12-13
 
 **Neu: Amazon-Bestellungen.** Auf dem Kontoauszug steht bei Amazon nur eine

@@ -113,10 +113,14 @@ Forks, Caches und Suchmaschinen. Vor dem Push durchsucht das Skript deshalb den
 **ganzen Baum**, nicht nur die Änderung – ein Personenbezug, der vor drei
 Commits hereingerutscht ist, fiele sonst nie auf.
 
-Fest eingebaut sind zwei allgemeine Muster: ein konkreter Pfad im
-Benutzerprofil (`C:\Users\<name>` als Platzhalter in der Doku zählt nicht) und
-E-Mail-Adressen. Die `LICENSE` ist ausgenommen, denn dort steht der
-Rechteinhaber absichtlich mit Klarnamen.
+Fest eingebaut sind drei allgemeine Muster: ein konkreter Pfad im
+Benutzerprofil (`C:\Users\<name>` als Platzhalter in der Doku zählt nicht),
+E-Mail-Adressen und Amazon-Bestellnummern (`302-…-…`, `D01-…-…`). Jede
+Bestellnummer stammt aus einem echten Konto, und es kommen mit jeder Bestellung
+neue dazu – einzeln in der Tabu-Liste wären sie nie vollständig. Als Beispiel
+in Doku und Code dienen nur Nummern aus `1234567` und `7654321`
+(`302-1234567-1234567`); die lässt die Prüfung durch. Die `LICENSE` ist
+ausgenommen, denn dort steht der Rechteinhaber absichtlich mit Klarnamen.
 
 Alles Weitere – Namen, Anschrift, Vertrags- und Zählernummern – steht in
 `config\veroeffentlichung-tabu.txt`, eine Zeile je regulärer Ausdruck. Die

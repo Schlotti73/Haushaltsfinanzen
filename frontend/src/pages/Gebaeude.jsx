@@ -14,6 +14,7 @@ import { useConfirm } from '../components/useConfirm'
 import { CameraIcon, DrehenIcon, PencilIcon } from '../components/icons'
 import AufklappPfeil, { ChevronIcon } from '../components/AufklappPfeil'
 import { useDokumentAnsicht } from '../components/DokumentAnsicht'
+import Auswahl from '../components/Auswahl'
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Legend, Tooltip)
 
@@ -135,7 +136,8 @@ export default function Gebaeude() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3">
           <h2 className="text-xl font-bold">Gebäude</h2>
-          <select
+          <Auswahl
+            titel="Gebäude"
             className="input w-auto"
             value={gewaehltId ?? ''}
             onChange={(e) => setGewaehltId(e.target.value ? Number(e.target.value) : null)}
@@ -144,7 +146,7 @@ export default function Gebaeude() {
             {gebaeude.map((g) => (
               <option key={g.id} value={g.id}>{g.name}{g.aktiv ? '' : ' (deaktiviert)'}</option>
             ))}
-          </select>
+          </Auswahl>
           {istAdmin && (
             <button
               className="btn-secondary btn-sm"
@@ -800,10 +802,10 @@ function Ablesungen({ zaehler, istAdmin, onAenderung, confirm }) {
         </div>
         <div>
           <label className="label">Art</label>
-          <select className="input w-auto" value={neu.art} onChange={(e) => setNeu({ ...neu, art: e.target.value })}>
+          <Auswahl titel="Art" className="input w-auto" value={neu.art} onChange={(e) => setNeu({ ...neu, art: e.target.value })}>
             <option value="jahr">Jahresablesung</option>
             <option value="zwischen">Zwischenablesung</option>
-          </select>
+          </Auswahl>
         </div>
         {neuesFoto ? (
           <div className="flex items-center gap-2 bg-blue-50 border border-blue-200 rounded px-2 py-1">
@@ -865,11 +867,11 @@ function Ablesungen({ zaehler, istAdmin, onAenderung, confirm }) {
                        onChange={(e) => setBearbeitet({ ...bearbeitet, stand: e.target.value })} />
               </td>
               <td className="py-1 pr-2">
-                <select className="input w-auto" value={bearbeitet.art}
+                <Auswahl titel="Art der Ablesung" className="input w-auto" value={bearbeitet.art}
                         onChange={(e) => setBearbeitet({ ...bearbeitet, art: e.target.value })}>
                   <option value="jahr">Jahr</option>
                   <option value="zwischen">Zwischen</option>
-                </select>
+                </Auswahl>
               </td>
               <td className="py-1 pr-2 text-gray-400 text-xs">–</td>
               <td className="py-1 pr-2">
@@ -1220,28 +1222,28 @@ function ZaehlerForm({ zaehler, kategorien, alleZaehler, onClose, onGespeichert 
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label">Art</label>
-            <select className="input" value={f.art} onChange={(e) => setF({ ...f, art: e.target.value })}>
+            <Auswahl titel="Art" className="input" value={f.art} onChange={(e) => setF({ ...f, art: e.target.value })}>
               {ARTEN.map((a) => <option key={a} value={a}>{a}</option>)}
-            </select>
+            </Auswahl>
           </div>
           <div>
             <label className="label">Einheit</label>
-            <select className="input" value={f.einheit} onChange={(e) => setF({ ...f, einheit: e.target.value })}>
+            <Auswahl titel="Einheit" className="input" value={f.einheit} onChange={(e) => setF({ ...f, einheit: e.target.value })}>
               {EINHEITEN.map((e2) => <option key={e2} value={e2}>{e2}</option>)}
-            </select>
+            </Auswahl>
           </div>
         </div>
         <div>
           <label className="label">Richtung</label>
-          <select className="input" value={f.richtung} onChange={(e) => setF({ ...f, richtung: e.target.value })}>
+          <Auswahl titel="Richtung" className="input" value={f.richtung} onChange={(e) => setF({ ...f, richtung: e.target.value })}>
             <option value="bezug">Bezug (Verbrauch)</option>
             <option value="einspeisung">Einspeisung (z. B. PV)</option>
-          </select>
+          </Auswahl>
         </div>
         {f.richtung === 'einspeisung' && (
           <div>
             <label className="label">Kosten verrechnen mit</label>
-            <select
+            <Auswahl titel="Kosten verrechnen mit"
               className="input"
               value={f.gegenzaehler_id ?? ''}
               onChange={(e) => setF({ ...f, gegenzaehler_id: e.target.value ? Number(e.target.value) : null })}
@@ -1250,7 +1252,7 @@ function ZaehlerForm({ zaehler, kategorien, alleZaehler, onClose, onGespeichert 
               {moeglicheGegenzaehler.map((z) => (
                 <option key={z.id} value={z.id}>{z.name}</option>
               ))}
-            </select>
+            </Auswahl>
             <p className="text-xs text-gray-400 mt-1">
               Die Vergütung mindert dann die Kosten dieses Bezugszählers, statt als
               eigene Kostenart zu erscheinen. Nur die Euro-Beträge werden verrechnet –
@@ -1271,7 +1273,7 @@ function ZaehlerForm({ zaehler, kategorien, alleZaehler, onClose, onGespeichert 
         </div>
         <div>
           <label className="label">Zwischenzähler von</label>
-          <select
+          <Auswahl titel="Zwischenzähler von"
             className="input"
             value={f.uebergeordneter_zaehler_id ?? ''}
             onChange={(e) => setF({ ...f, uebergeordneter_zaehler_id: e.target.value ? Number(e.target.value) : null })}
@@ -1280,7 +1282,7 @@ function ZaehlerForm({ zaehler, kategorien, alleZaehler, onClose, onGespeichert 
             {alleZaehler.filter((z) => z.id !== f.id).map((z) => (
               <option key={z.id} value={z.id}>{z.name}</option>
             ))}
-          </select>
+          </Auswahl>
         </div>
         {fehler && (
           <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded px-3 py-2">

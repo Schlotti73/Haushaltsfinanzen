@@ -7,6 +7,8 @@ import { useConfirm } from '../components/useConfirm'
 import { EyeIcon } from '../components/icons'
 import { ChevronIcon } from '../components/AufklappPfeil'
 import DokumentAnsicht, { istHandy } from '../components/DokumentAnsicht'
+import Auswahl from '../components/Auswahl'
+import { kontoOptionen } from '../kontoOptionen'
 
 function fmt(n) {
   return new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n)
@@ -494,12 +496,10 @@ export default function Import() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
             <label className="label">Konto*</label>
-            <select className="input" value={kontoId} onChange={e => { setKontoId(e.target.value); resetErgebnisse(); ladeAuszuege(e.target.value) }}>
+            <Auswahl titel="Konto" className="input" value={kontoId} onChange={e => { setKontoId(e.target.value); resetErgebnisse(); ladeAuszuege(e.target.value) }}>
               <option value="">– wählen –</option>
-              {auswaehlbareKonten(konten, kontoId).map(k => (
-                <option key={k.id} value={k.id}>{k.name} ({k.bank || k.typ}){k.aktiv ? '' : ' – inaktiv'}</option>
-              ))}
-            </select>
+              {kontoOptionen(auswaehlbareKonten(konten, kontoId), k => `${k.name} (${k.bank || k.typ})`)}
+            </Auswahl>
           </div>
           <div>
             <label className="label">Datei* (PDF oder CSV)</label>
@@ -647,18 +647,18 @@ export default function Import() {
             </div>
             <div>
               <label className="label">Betragsform</label>
-              <select
+              <Auswahl titel="Betragsform"
                 className="input"
                 value={maske.struktur.betrag_modus || 'betrag'}
                 onChange={e => setMaske(m => ({ ...m, struktur: { ...m.struktur, betrag_modus: e.target.value } }))}
               >
                 <option value="betrag">Eine Spalte mit Vorzeichen</option>
                 <option value="soll_haben">Getrennte Soll-/Haben-Spalten</option>
-              </select>
+              </Auswahl>
             </div>
             <div>
               <label className="label">Kontostand in der Datei</label>
-              <select
+              <Auswahl titel="Kontostand in der Datei"
                 className="input"
                 value={maske.struktur.saldo_modus || 'keiner'}
                 onChange={e => setMaske(m => ({ ...m, struktur: { ...m.struktur, saldo_modus: e.target.value } }))}
@@ -666,7 +666,7 @@ export default function Import() {
                 <option value="zeile">An jeder Buchungszeile</option>
                 <option value="datei">Im Kopf und Fuß der Datei</option>
                 <option value="keiner">Nicht enthalten</option>
-              </select>
+              </Auswahl>
             </div>
           </div>
 
@@ -683,7 +683,8 @@ export default function Import() {
                 return (
                   <div key={f.feld}>
                     <label className="label">{f.beschriftung}</label>
-                    <select
+                    <Auswahl
+                      titel={f.beschriftung}
                       className="input"
                       value={Array.isArray(wert) ? (wert[0] || '') : (wert || '')}
                       onChange={e => maskeFeldSetzen(f.feld, e.target.value)}
@@ -692,7 +693,7 @@ export default function Import() {
                       {maske.kopf.filter(Boolean).map((spalte, i) => (
                         <option key={`${spalte}-${i}`} value={spalte}>{spalte}</option>
                       ))}
-                    </select>
+                    </Auswahl>
                   </div>
                 )
               })}
@@ -1332,7 +1333,7 @@ export default function Import() {
                             </div>
                             <div>
                               <label className="label text-amber-900" htmlFor={`a-format-${a.id}`}>Format</label>
-                              <select
+                              <Auswahl titel="Format"
                                 id={`a-format-${a.id}`}
                                 className="input"
                                 value={auszugBearbeitet.format}
@@ -1341,7 +1342,7 @@ export default function Import() {
                                 <option value="">unbekannt</option>
                                 <option value="pdf">PDF</option>
                                 <option value="csv">CSV</option>
-                              </select>
+                              </Auswahl>
                             </div>
                             <button className="btn-primary" disabled={auszugSpeichern} onClick={auszugSichern}>
                               {auszugSpeichern ? 'Speichere…' : 'Speichern'}

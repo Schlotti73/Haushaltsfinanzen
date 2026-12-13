@@ -405,6 +405,7 @@ export const authApi = {
   mfaDeaktivieren: (passwort) => api.post('/auth/mfa/deaktivieren', null, { params: { passwort } }),
   logout: () => api.post('/auth/logout'),
   me: () => api.get('/auth/me'),
+  menueSpeichern: (menue) => api.put('/auth/me/menue', menue),
   benutzer: () => api.get('/auth/benutzer'),
   createBenutzer: (data) => api.post('/auth/benutzer', data),
   updateBenutzer: (id, data) => api.patch(`/auth/benutzer/${id}`, data),

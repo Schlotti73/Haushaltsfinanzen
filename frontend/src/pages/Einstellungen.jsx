@@ -6,12 +6,12 @@ import KontoauszugMuster from '../components/KontoauszugMuster'
 import KassenzettelMuster from '../components/KassenzettelMuster'
 import ImportRegeln from '../components/ImportRegeln'
 import Datenbanken from '../components/Datenbanken'
-import { navItems } from '../components/Layout'
 import { gespeichertesTheme, setzeTheme } from '../theme'
 import MfaBereich from '../components/MfaBereich'
 import UpdateBereich from '../components/UpdateBereich'
 import UeberBereich from '../components/UeberBereich'
 import { ladeBetriebsart } from '../betriebsart'
+import Auswahl from '../components/Auswahl'
 
 const DEFAULT = {
   aktiviert: true,
@@ -79,9 +79,6 @@ export default function Einstellungen() {
   const [restoring, setRestoring] = useState(null)   // name des laufenden Restores
   const [confirm, setConfirm] = useState(null)       // name des zu bestätigenden Backups
   const [theme, setTheme] = useState(gespeichertesTheme)
-  const [versteckt, setVersteckt] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('versteckte_module') || '[]') } catch { return [] }
-  })
   const [abgleich, setAbgleich] = useState(ABGLEICH_DEFAULT)
   const [abgleichSpeichern, setAbgleichSpeichern] = useState(false)
   const [dashboard, setDashboard] = useState({
@@ -161,18 +158,6 @@ export default function Einstellungen() {
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
-  // Speichern und Benachrichtigen stehen bewusst NEBEN setVersteckt und nicht im
-  // Updater: React darf einen Updater waehrend des Renderns aufrufen, das Event
-  // wuerde dann im Layout mitten im Render State setzen ("Cannot update a
-  // component while rendering a different component"). Der Aufruf kommt aus
-  // einem onChange, also ist versteckt hier der aktuelle Stand.
-  const toggleModul = (to) => {
-    const next = versteckt.includes(to) ? versteckt.filter(x => x !== to) : [...versteckt, to]
-    setVersteckt(next)
-    localStorage.setItem('versteckte_module', JSON.stringify(next))
-    window.dispatchEvent(new Event('versteckte_module_geaendert'))
-  }
-
   const onSpeichern = async (e) => {
     e.preventDefault()
     setSpeichern(true)
@@ -239,7 +224,7 @@ export default function Einstellungen() {
           passen nicht in eine Zeile. */}
       <div className="sm:hidden">
         <label htmlFor="einst-gruppe" className="block text-xs text-gray-500 mb-1">Bereich</label>
-        <select
+        <Auswahl titel="Bereich"
           id="einst-gruppe"
           className="input w-full font-semibold"
           value={gruppe}
@@ -250,7 +235,7 @@ export default function Einstellungen() {
               {id === 'allgemein' && updateBereit ? `${text} – Update verfügbar` : text}
             </option>
           ))}
-        </select>
+        </Auswahl>
       </div>
       <div role="tablist" aria-label="Bereiche der Einstellungen" className="hidden sm:flex flex-wrap gap-1 border-b border-gray-200">
         {GRUPPEN.map(([id, text]) => (
@@ -288,28 +273,6 @@ export default function Einstellungen() {
             >
               {text}
             </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Module in der Navigation. Der Schalter zeigt "sichtbar", gespeichert wird
-          weiter die Liste der versteckten Module - ein Schieber, dessen An-Zustand
-          "ausgeblendet" bedeutet, liest sich verkehrt. */}
-      <div className="card p-5 space-y-4">
-        <h3 className="font-semibold text-gray-700">Module in der Navigation</h3>
-        <p className="text-xs text-gray-400">Ausgeschaltete Module erscheinen nicht in der Navigation.</p>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          {navItems.filter(item => item.to !== '/').map(item => (
-            <label key={item.to} className="flex items-center gap-2 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                role="switch"
-                checked={!versteckt.includes(item.to)}
-                onChange={() => toggleModul(item.to)}
-                className="schieber"
-              />
-              <span className="text-sm text-gray-700">{item.label}</span>
-            </label>
           ))}
         </div>
       </div>

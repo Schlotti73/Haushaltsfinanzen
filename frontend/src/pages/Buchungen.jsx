@@ -7,6 +7,9 @@ import Modal from '../components/Modal'
 import KategorieSelect from '../components/KategorieSelect'
 import { useConfirm } from '../components/useConfirm'
 import { PencilIcon } from '../components/icons'
+import { useAuth } from '../AuthContext'
+import Auswahl from '../components/Auswahl'
+import { kontoOptionen } from '../kontoOptionen'
 
 function TransferDialog({ buchung, konten, kategorien, onClose, onDone, onZurBuchung }) {
   const [kandidaten, setKandidaten] = useState([])
@@ -89,16 +92,15 @@ function TransferDialog({ buchung, konten, kategorien, onClose, onDone, onZurBuc
                 Erstellt automatisch eine Buchung über {fmt(-buchung.betrag)} auf dem Zielkonto.
               </p>
               <div className="flex gap-2">
-                <select
+                <Auswahl
+                  titel="Zielkonto"
                   className="input flex-1"
                   value={zielkontoId}
                   onChange={e => setZielkontoId(e.target.value)}
                 >
                   <option value="">Zielkonto wählen…</option>
-                  {andereKonten.map(k => (
-                    <option key={k.id} value={k.id}>{k.name}</option>
-                  ))}
-                </select>
+                  {kontoOptionen(andereKonten)}
+                </Auswahl>
               </div>
               <KategorieSelect
                 kategorien={kategorien}
@@ -265,10 +267,10 @@ function HHDialog({ buchung, konten, geschaefte, onClose, onDone }) {
             <p className="text-sm font-medium">Neuen Eintrag aus dieser Buchung anlegen</p>
             <div>
               <label className="label" htmlFor="hh-neu-geschaeft">Geschäft</label>
-              <select id="hh-neu-geschaeft" className="input" value={neuGeschaeft} onChange={e => setNeuGeschaeft(e.target.value)}>
+              <Auswahl titel="Geschäft" id="hh-neu-geschaeft" className="input" value={neuGeschaeft} onChange={e => setNeuGeschaeft(e.target.value)}>
                 <option value="">– Geschäft wählen –</option>
                 {geschaefte.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-              </select>
+              </Auswahl>
               <p className="text-xs text-gray-500 mt-1">
                 {vorbelegt ? 'Vorbelegt über den Empfänger-Link des Geschäfts.' : 'Der Empfänger ist mit keinem Geschäft verknüpft – bitte wählen.'}
               </p>
@@ -322,12 +324,12 @@ function HhbAnlegenDialog({ buchungen, geschaefte, onClose, onDone }) {
                   <span className="font-medium">{b.empfaenger || '–'}</span>
                   <span className="text-gray-500"> · {b.datum} · {fmt(b.betrag)}</span>
                 </div>
-                <select className={`input sm:w-48 ${wahl[b.id] ? '' : 'border-amber-500'}`} value={wahl[b.id]}
+                <Auswahl className={`input sm:w-48 ${wahl[b.id] ? '' : 'border-amber-500'}`} value={wahl[b.id]}
                   aria-label={`Geschäft für ${b.empfaenger || 'Buchung'} vom ${b.datum}`}
                   onChange={e => setWahl(w => ({ ...w, [b.id]: e.target.value }))}>
                   <option value="">– Geschäft wählen –</option>
                   {geschaefte.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-                </select>
+                </Auswahl>
               </div>
             ))}
           </div>
@@ -555,14 +557,14 @@ function MehrfachAendernDialog({ anzahl, kategorien, empfaenger, onClose, onSave
             <span className="label mb-0">Empfänger setzen</span>
           </label>
           {aktiv.empfaenger_id && (
-            <select
+            <Auswahl titel="Empfänger setzen"
               className="input mt-1"
               value={werte.empfaenger_id ?? ''}
               onChange={(e) => setWerte((w) => ({ ...w, empfaenger_id: e.target.value ? Number(e.target.value) : null }))}
             >
               <option value="">– keiner –</option>
               {empfaenger.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-            </select>
+            </Auswahl>
           )}
         </div>
         <div>
@@ -571,10 +573,10 @@ function MehrfachAendernDialog({ anzahl, kategorien, empfaenger, onClose, onSave
             <span className="label mb-0">Status setzen</span>
           </label>
           {aktiv.status && (
-            <select className="input mt-1" value={werte.status} onChange={(e) => setWerte((w) => ({ ...w, status: e.target.value }))}>
+            <Auswahl titel="Status setzen" className="input mt-1" value={werte.status} onChange={(e) => setWerte((w) => ({ ...w, status: e.target.value }))}>
               <option value="gebucht">gebucht</option>
               <option value="geplant">geplant</option>
-            </select>
+            </Auswahl>
           )}
         </div>
         <div className="flex justify-end gap-2 pt-2">
@@ -733,6 +735,7 @@ function AmazonArtikel({ b }) {
 
 export default function Buchungen() {
   const { confirm, dialog } = useConfirm()
+  const { menue } = useAuth()
   const [items, setItems] = useState([])
   const [gesamt, setGesamt] = useState(0)
   const [kontostand, setKontostand] = useState(null)
@@ -762,7 +765,8 @@ export default function Buchungen() {
   const [transferItem, setTransferItem] = useState(null)
   const [hhItem, setHhItem] = useState(null)
   const [loading, setLoading] = useState(false)
-  const hhbAktiv = !(() => { try { return JSON.parse(localStorage.getItem('versteckte_module') || '[]') } catch { return [] } })().includes('/haushaltsbuch')
+  // Haushaltsbuch im eigenen Menue ausgeblendet: dann auch hier keine Verknuepfung anbieten
+  const hhbAktiv = !menue.versteckt.includes('/haushaltsbuch')
   const [auswahl, setAuswahl] = useState(new Set())
   const [mehrfachModus, setMehrfachModus] = useState(false)
   // true = nicht die angehakten Zeilen, sondern alle Treffer des aktuellen Filters
@@ -1090,12 +1094,10 @@ export default function Buchungen() {
         <div>
           <label className="label">Konto</label>
           {/* Filter zeigt bewusst auch inaktive Konten – die Historie muss durchsuchbar bleiben. */}
-          <select className="input" value={filter.konto_id} onChange={(e) => setF('konto_id', e.target.value)}>
+          <Auswahl titel="Konto" className="input" value={filter.konto_id} onChange={(e) => setF('konto_id', e.target.value)}>
             <option value="">Alle</option>
-            {konten.map((k) => (
-              <option key={k.id} value={k.id}>{k.name}{k.aktiv ? '' : ' (inaktiv)'}</option>
-            ))}
-          </select>
+            {kontoOptionen(konten)}
+          </Auswahl>
         </div>
         <div>
           <label className="label">Kategorie</label>
@@ -1126,7 +1128,7 @@ export default function Buchungen() {
         </div>
         <div>
           <label className="label">Status</label>
-          <select className="input" value={filter.status} onChange={(e) => setF('status', e.target.value)}>
+          <Auswahl titel="Status" className="input" value={filter.status} onChange={(e) => setF('status', e.target.value)}>
             <option value="">Alle</option>
             <option value="gebucht">Gebucht</option>
             <option value="geplant">Geplant</option>
@@ -1138,7 +1140,7 @@ export default function Buchungen() {
             <option value="gebucht_geplant_m1">Gebucht + Geplant (nächster Monat)</option>
             <option value="gebucht_geplant_m2">Gebucht + Geplant (+2 Monate)</option>
             <option value="gebucht_geplant_m3">Gebucht + Geplant (+3 Monate)</option>
-          </select>
+          </Auswahl>
         </div>
         <div>
           <label className="label">Von</label>

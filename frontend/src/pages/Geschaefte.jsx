@@ -4,6 +4,7 @@ import { useConfirm } from '../components/useConfirm'
 import KategorieSelect from '../components/KategorieSelect'
 import Modal from '../components/Modal'
 import { PencilIcon } from '../components/icons'
+import Auswahl from '../components/Auswahl'
 
 export default function Geschaefte() {
   const { confirm, dialog } = useConfirm()
@@ -204,12 +205,12 @@ export default function Geschaefte() {
             </div>
             <div>
               <label className="label">Empfänger-Link (für Kontoauszug-Abgleich)</label>
-              <select className="input" value={form.empfaenger_id ?? ''} onChange={e => setForm({ ...form, empfaenger_id: e.target.value })}>
+              <Auswahl titel="Empfänger-Link (für Kontoauszug-Abgleich)" className="input" value={form.empfaenger_id ?? ''} onChange={e => setForm({ ...form, empfaenger_id: e.target.value })}>
                 <option value="">– keine –</option>
                 {empfaenger.map(e => (
                   <option key={e.id} value={e.id}>{e.name}</option>
                 ))}
-              </select>
+              </Auswahl>
               {empfaenger.length === 0 && (
                 <p className="text-[11px] text-amber-700 mt-1">
                   Noch keine Empfänger angelegt – die Auswahl bleibt deshalb leer.

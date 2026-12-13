@@ -15,6 +15,8 @@ import { useAuth } from '../AuthContext'
 import { useConfirm } from '../components/useConfirm'
 import KategorieSelect from '../components/KategorieSelect'
 import { ChevronIcon } from '../components/AufklappPfeil'
+import Auswahl from '../components/Auswahl'
+import { kontoOptionen } from '../kontoOptionen'
 
 ChartJS.register(
   CategoryScale, LinearScale, BarElement,
@@ -198,16 +200,14 @@ function PostenForm({ projektId, posten, kategorien, darlehenKonten, onClose, on
         {darlehenKonten.length > 0 && (
           <div>
             <label className="label">Darlehenskonto (Vorfilter beim Verknüpfen)</label>
-            <select
+            <Auswahl titel="Darlehenskonto (Vorfilter beim Verknüpfen)"
               className="input"
               value={form.darlehen_konto_id ?? ''}
               onChange={(e) => setForm({ ...form, darlehen_konto_id: e.target.value ? parseInt(e.target.value) : null })}
             >
               <option value="">– keines –</option>
-              {auswaehlbareKonten(darlehenKonten, form.darlehen_konto_id).map((k) => (
-                <option key={k.id} value={k.id}>{k.name}{k.aktiv ? '' : ' (inaktiv)'}</option>
-              ))}
-            </select>
+              {kontoOptionen(auswaehlbareKonten(darlehenKonten, form.darlehen_konto_id))}
+            </Auswahl>
             <p className="text-xs text-gray-400 mt-1">
               Setzt nur die Konto-Vorauswahl im Verknüpfen-Dialog. Buchungen werden dadurch nicht automatisch zugerechnet.
             </p>
@@ -264,16 +264,15 @@ function VerknuepfenModal({ projektId, posten, konten, onClose, onChanged }) {
     >
       <form onSubmit={suchen} className="sticky top-0 z-10 bg-white flex gap-2 flex-wrap pb-2">
         {darlehenKonten.length > 0 && (
-          <select
+          <Auswahl
+            titel="Konto"
             className="input w-auto"
             value={kontoFilter}
             onChange={(e) => setKontoFilter(e.target.value ? parseInt(e.target.value) : '')}
           >
             <option value="">Alle Konten</option>
-            {auswaehlbareKonten(darlehenKonten, kontoFilter).map((k) => (
-              <option key={k.id} value={k.id}>{k.name}{k.aktiv ? '' : ' (inaktiv)'}</option>
-            ))}
-          </select>
+            {kontoOptionen(auswaehlbareKonten(darlehenKonten, kontoFilter))}
+          </Auswahl>
         )}
         <input className="input flex-1 min-w-0" placeholder="Suche Empfänger/Notiz…" value={suche} onChange={(e) => setSuche(e.target.value)} />
         <button type="submit" className="btn-secondary">Suchen</button>
@@ -635,20 +634,18 @@ export default function Projekte() {
             <div><label className="label">Name*</label><input className="input" required autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
             <div>
               <label className="label">Typ*</label>
-              <select className="input" value={form.typ} onChange={(e) => setForm({ ...form, typ: e.target.value })}>
+              <Auswahl titel="Typ" className="input" value={form.typ} onChange={(e) => setForm({ ...form, typ: e.target.value })}>
                 {TYPEN.map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
+              </Auswahl>
             </div>
             <div><label className="label">Budget (€)</label><CurrencyInput value={form.budget ?? ''} onChange={(n) => setForm({ ...form, budget: n ?? null })} /></div>
             {form.typ === 'darlehen' && (
               <div>
                 <label className="label">Darlehenskonto</label>
-                <select className="input" value={form.darlehen_konto_id ?? ''} onChange={(e) => setForm({ ...form, darlehen_konto_id: e.target.value ? parseInt(e.target.value) : null })}>
+                <Auswahl titel="Darlehenskonto" className="input" value={form.darlehen_konto_id ?? ''} onChange={(e) => setForm({ ...form, darlehen_konto_id: e.target.value ? parseInt(e.target.value) : null })}>
                   <option value="">– keines –</option>
-                  {auswaehlbareKonten(darlehenKonten, form.darlehen_konto_id).map((k) => (
-                    <option key={k.id} value={k.id}>{k.name}{k.aktiv ? '' : ' (inaktiv)'}</option>
-                  ))}
-                </select>
+                  {kontoOptionen(auswaehlbareKonten(darlehenKonten, form.darlehen_konto_id))}
+                </Auswahl>
                 {darlehenKonten.length === 0 && <p className="text-xs text-gray-400 mt-1">Kein Konto mit Typ „Darlehen" vorhanden.</p>}
               </div>
             )}

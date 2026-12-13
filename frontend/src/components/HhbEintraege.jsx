@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { haushaltsbuchApi } from '../api'
 import KategorieSelect from './KategorieSelect'
 import { PencilIcon } from './icons'
+import Auswahl from './Auswahl'
 
 // Eintragsliste des Haushaltsbuchs: Suche (auch in Artikelnamen), Filter,
 // 50 je Seite. Die Filter bleiben beim Blättern und für die Sitzung stehen.
@@ -57,10 +58,10 @@ export default function HhbEintraege({ geschaefte, kategorien, onBearbeiten, onF
   const auswahl = (id, label, wert, optionen) => (
     <div>
       <label className="label" htmlFor={id}>{label}</label>
-      <select id={id} className="input" value={wert} onChange={e => setF(id.replace('hhb-f-', ''), e.target.value)}>
+      <Auswahl id={id} titel={label} className="input" value={wert} onChange={e => setF(id.replace('hhb-f-', ''), e.target.value)}>
         <option value="">Alle</option>
         {optionen.map(([w, t]) => <option key={w} value={w}>{t}</option>)}
-      </select>
+      </Auswahl>
     </div>
   )
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { empfaengerApi, importRegelApi, kategorienApi } from '../api'
 import KategorieSelect from './KategorieSelect'
+import Auswahl from './Auswahl'
 
 const LEER = {
   name: '', stufe: 'haendler', schluesselwoerter: '', iban_muster: '',
@@ -71,10 +72,10 @@ export default function ImportRegelForm({ initial, onGespeichert, onAbbrechen, k
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">Stufe</label>
-          <select className="input w-full" value={form.stufe} onChange={e => set('stufe', e.target.value)}>
+          <Auswahl titel="Stufe" className="input w-full" value={form.stufe} onChange={e => set('stufe', e.target.value)}>
             <option value="anbieter">Anbieter (Zahlungsdienstleister)</option>
             <option value="haendler">Händler (Laden)</option>
-          </select>
+          </Auswahl>
         </div>
       </div>
 
@@ -107,12 +108,12 @@ export default function ImportRegelForm({ initial, onGespeichert, onAbbrechen, k
           <label className="block text-xs font-medium text-gray-600 mb-1">
             Empfänger{form.stufe === 'anbieter' ? '*' : ' (optional)'}
           </label>
-          <select className="input w-full" value={form.empfaenger_id}
+          <Auswahl titel="Empfänger" className="input w-full" value={form.empfaenger_id}
                   required={form.stufe === 'anbieter'}
                   onChange={e => set('empfaenger_id', e.target.value)}>
             <option value="">– keiner –</option>
             {empfaenger.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-          </select>
+          </Auswahl>
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">Kategorie</label>

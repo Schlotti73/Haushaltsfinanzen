@@ -12,6 +12,7 @@ import { kontenApi } from '../api'
 import { useAuth } from '../AuthContext'
 import { useConfirm } from '../components/useConfirm'
 import { ChevronIcon } from '../components/AufklappPfeil'
+import Auswahl from '../components/Auswahl'
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, LineElement, PointElement, Title, Tooltip, Legend)
 
@@ -820,17 +821,17 @@ export default function Konten() {
             </div>
             <div>
               <label className="label">Typ*</label>
-              <select className="input" value={form.typ}
+              <Auswahl titel="Typ" className="input" value={form.typ}
                 onChange={(e) => setForm({ ...form, typ: e.target.value, ...typWechselReset(e.target.value) })}>
                 {TYPEN.map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
+              </Auswahl>
             </div>
             <div>
               <label className="label" htmlFor="konto-auszug-rhythmus">Kontoauszug kommt</label>
-              <select id="konto-auszug-rhythmus" className="input" value={form.kontoauszug_rhythmus ?? 0}
+              <Auswahl titel="Kontoauszug kommt" id="konto-auszug-rhythmus" className="input" value={form.kontoauszug_rhythmus ?? 0}
                 onChange={(e) => setForm({ ...form, kontoauszug_rhythmus: Number(e.target.value) })}>
                 {AUSZUG_RHYTHMEN.map(([m, t]) => <option key={m} value={m}>{t}</option>)}
-              </select>
+              </Auswahl>
               <p className="text-xs text-gray-500 mt-1">
                 Danach richtet sich die Erinnerung auf dem Dashboard.
                 {form.id && auszuege[form.id]?.stand && ` Letzter Auszug bis ${fmtTag(auszuege[form.id].stand)}.`}
@@ -878,11 +879,11 @@ export default function Konten() {
                   </div>
                   <div>
                     <label className="label">Art*</label>
-                    <select className="input" value={form.darlehen_art ?? 'annuitaet'}
+                    <Auswahl titel="Art" className="input" value={form.darlehen_art ?? 'annuitaet'}
                       onChange={(e) => setForm({ ...form, darlehen_art: e.target.value })}>
                       <option value="annuitaet">Annuitätendarlehen (Rate aus Zins und Tilgung)</option>
                       <option value="endfaellig">Endfällig / Zwischenfinanzierung (nur Zinsen)</option>
-                    </select>
+                    </Auswahl>
                     {endfaellig && (
                       <div className="text-xs text-gray-400 mt-0.5">
                         Keine Tilgung und keine Rate – Ablösung in einer Summe zum Laufzeitende.
