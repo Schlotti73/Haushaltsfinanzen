@@ -18,6 +18,13 @@ findet das Skript den Abschnitt nicht.
 Versionen bis v0.6.1 stehen als Releases im archivierten
 [Paket-Repository](https://github.com/Schlotti73/Haushaltsfinanz-Releases/releases).
 
+## v0.11.1 — 2026-12-13
+
+**Auswahlliste auf dem Handy mit Abstand zum Rand.** Die Liste, die sich auf
+dem Handy von unten öffnet, reichte bis an den Bildschirmrand; bei runden
+Display-Ecken wurden dort Text und Haken abgeschnitten. Sie steht jetzt
+ringsum etwas vom Rand ab.
+
 ## v0.11.0 — 2026-12-13
 
 **Menü in Gruppen, eigene Anordnung.** Das Seitenmenü ist geordnet nach

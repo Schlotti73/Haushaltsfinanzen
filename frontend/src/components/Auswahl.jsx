@@ -138,7 +138,7 @@ function Sheet({ titel, eintraege, wert, onWahl, onSchliessen }) {
       style={bereich ? { top: bereich.top, height: bereich.height } : undefined}
     >
       <div className="absolute inset-0 bg-black/50" onClick={onSchliessen} />
-      <div role="listbox" aria-label={titel} className="relative bg-white rounded-t-xl shadow-xl max-h-[85%] flex flex-col pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <div role="listbox" aria-label={titel} className="relative mx-3 mb-[max(0.75rem,env(safe-area-inset-bottom))] bg-white rounded-xl shadow-xl max-h-[85%] flex flex-col pb-1.5 overflow-hidden">
         <div className="w-9 h-1 rounded-full bg-gray-300 mx-auto mt-2 mb-1" aria-hidden="true" />
         <div className="px-4 pt-1 pb-2 font-semibold text-gray-900">{titel}</div>
         {anzahl >= SUCHE_AB && (
