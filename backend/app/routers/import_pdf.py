@@ -38,7 +38,7 @@ from app.services.csv_import.profile import (
 from app.services.einstellungen import betrag_toleranz, tage_toleranz
 from app.services.empfaenger_match import match as match_empfaenger
 from app.routers.vertraege import ordne_nach_referenz
-from app.services import hhb_deckung
+from app.services import amazon, hhb_deckung
 from app.services.hhb_match import finde_kandidaten
 from app.services.import_regel import RegelKatalog
 from app.services.pdf_import.dispatcher import ist_pdf, parse_datei
@@ -175,7 +175,10 @@ def _vorschau_buchungen(db: Session, konto_id: int, pdf_bytes: bytes,
 
     def _buchung_dict(b: Buchung) -> dict:
         return {"id": b.id, "datum": b.datum, "betrag": b.betrag,
-                "empfaenger": b.empfaenger, "notiz": b.notiz}
+                "empfaenger": b.empfaenger, "notiz": b.notiz,
+                # Fuer den Treffer mit abweichendem Betrag (_treffer_vorschlag)
+                "empfaenger_id": b.empfaenger_id, "quelle": b.quelle,
+                "vom_auszug": bool(b.import_hash)}
 
     # Hard-Duplikat-Buchungen per Hash vorindizieren
     hash_zu_buchung: dict[str, Buchung] = {
@@ -427,7 +430,64 @@ def _treffer_vorschlag(vorschau: list[dict]) -> tuple[dict[str, int], dict[str, 
         belegte_zeilen.add(i)
         belegte_buchungen.add(buchung_id)
 
+    # Zweiter Durchgang: Tippfehler beim Erfassen. Eine von Hand erfasste
+    # Buchung über 136,83 € trifft die Bankzeile über 136,93 € nie exakt, der
+    # Import legte sie bisher ein zweites Mal an. Vorgeschlagen wird sie nur
+    # unter engen Bedingungen, mit dem alten Betrag als Hinweis; der Commit
+    # schreibt dann den Bankbetrag.
+    naeherungen: list[tuple[float, int, int, int, float]] = []
+    for i, b in enumerate(vorschau):
+        if b["duplikat"] or i in belegte_zeilen:
+            continue
+        for nb in b["nahe_buchungen"]:
+            if nb["id"] in belegte_buchungen or not _betrag_vertippt(nb, b):
+                continue
+            abstand = _tage_abstand(b["datum"], nb["datum"])
+            if abstand > BETRAG_ABWEICHUNG_TAGE:
+                continue
+            naeherungen.append((round(abs(nb["betrag"] - b["betrag"]), 2), abstand, i, nb["id"], nb["betrag"]))
+    naeherungen.sort()
+    for _, abstand, i, buchung_id, betrag_vorher in naeherungen:
+        if i in belegte_zeilen or buchung_id in belegte_buchungen:
+            continue
+        hash_ = vorschau[i]["import_hash"]
+        vorschlag[hash_] = buchung_id
+        hinweise[hash_] = {"abstand": abstand, "mehrere": False, "betrag_vorher": betrag_vorher}
+        belegte_zeilen.add(i)
+        belegte_buchungen.add(buchung_id)
+
     return vorschlag, hinweise
+
+
+# Treffer trotz abweichendem Betrag: höchstens so viele Euro und Tage daneben.
+BETRAG_ABWEICHUNG_MAX = 1.00
+BETRAG_ABWEICHUNG_TAGE = 3
+
+
+def _name(text) -> str:
+    return " ".join(str(text or "").casefold().split())
+
+
+def _betrag_vertippt(nb: dict, zeile: dict) -> bool:
+    """Ist die vorhandene Buchung dieselbe Zahlung mit vertipptem Betrag?
+
+    Nur eine von Hand oder aus einer Vorlage entstandene Buchung, die noch kein
+    Auszug belegt: zwei Bankzeilen mit verschiedenem Betrag sind zwei
+    Zahlungen. Haushaltsbuch-Platzhalter bleiben beim eigenen Abgleich, denn
+    ihr Betrag ist die Summe des Kassenzettels. Dazu gleiches Vorzeichen,
+    Abweichung bis 1 € und derselbe Empfänger.
+    """
+    if nb["vom_auszug"] or nb["quelle"] == "haushaltsbuch":
+        return False
+    differenz = abs(nb["betrag"] - zeile["betrag"])
+    if differenz < 0.005 or differenz > BETRAG_ABWEICHUNG_MAX + 0.005:
+        return False
+    if (nb["betrag"] < 0) != (zeile["betrag"] < 0):
+        return False
+    if nb.get("empfaenger_id") and zeile.get("empfaenger_id"):
+        return nb["empfaenger_id"] == zeile["empfaenger_id"]
+    name = _name(nb.get("empfaenger"))
+    return bool(name) and name in (_name(zeile.get("empfaenger_name")), _name(zeile.get("empfaenger")))
 
 
 def _konto_abstimmung(db: Session, konto_id: int, vorschau: list[dict],
@@ -459,6 +519,7 @@ def _konto_abstimmung(db: Session, konto_id: int, vorschau: list[dict],
     ).scalar() or 0.0
 
     status_je_id = {b.id: b.status for b in im_fenster}
+    betrag_je_id = {b.id: b.betrag for b in im_fenster}
     in_gruppe = {h for g in sammelauftraege for h in g["hashes"]}
 
     zugang = 0.0
@@ -468,10 +529,15 @@ def _konto_abstimmung(db: Session, konto_id: int, vorschau: list[dict],
             continue
         hash_ = b["import_hash"]
         if hash_ in vorschlag:
-            # Der Treffer schreibt keinen neuen Betrag, hebt aber eine geplante
-            # Buchung auf "gebucht" – und erst dann zählt sie im Saldo.
+            # Der Treffer hebt eine geplante Buchung auf "gebucht" – erst dann
+            # zählt sie im Saldo. Eine schon gebuchte ändert den Saldo nur um
+            # die Korrektur eines vertippten Betrags (der Commit schreibt den
+            # Bankbetrag).
+            vorher = betrag_je_id.get(vorschlag[hash_])
             if status_je_id.get(vorschlag[hash_]) not in (None, "gebucht"):
                 zugang += b["betrag"]
+            elif vorher is not None:
+                zugang += b["betrag"] - vorher
             continue
         if hash_ in in_gruppe:
             continue   # Sammelauftrag: Vorschlag ist, die Zeile zu überspringen
@@ -1058,6 +1124,7 @@ async def commit(
     # Anreichern des Altbestands ist das die stillste der Änderungen und
     # deshalb die, die genannt werden muss.
     datum_korrigiert = 0
+    betrag_korrigiert = 0
     # Haushaltsbuch-Platzhalter, die der Auszug belegt hat und die damit
     # abgeglichen sind.
     hhb_abgeglichen = 0
@@ -1117,6 +1184,13 @@ async def commit(
             if vorhandene.quelle != "haushaltsbuch" and vorhandene.datum != pdf_b["datum"]:
                 vorhandene.datum = pdf_b["datum"]
                 datum_korrigiert += 1
+            # Ebenso der Betrag: die Bank kennt ihn, ein vertippter Betrag
+            # (Treffer mit Abweichung) wird hier berichtigt. Haushaltsbuch-
+            # Platzhalter behalten die Summe des Kassenzettels.
+            if (vorhandene.quelle != "haushaltsbuch"
+                    and abs(vorhandene.betrag - pdf_b["betrag"]) >= 0.005):
+                vorhandene.betrag = pdf_b["betrag"]
+                betrag_korrigiert += 1
             # Der Kontoauszug belegt, dass das Geld tatsächlich geflossen ist. Eine
             # noch als "geplant" geführte Buchung (z.B. aus einer wiederkehrenden
             # Vorlage generiert) zählt sonst nicht in den Kontosaldo, obwohl sie
@@ -1198,12 +1272,21 @@ async def commit(
                 "kandidaten": [HaushaltsbuchEintragOut.model_validate(k).model_dump(mode="json") for k in kandidaten],
             })
 
-    # Vertraege nach Mandatsreferenz zuordnen - erst hier, damit auch die per
-    # Treffer angereicherten Buchungen ihre gerade nachgetragene Referenz
-    # mitbringen. Nur der harte Weg; alles Weichere fragt der Vertragsdialog.
+    # Vertraege nach Mandatsreferenz bzw. Kundennummer/Kassenzeichen zuordnen -
+    # erst hier, damit auch die per Treffer angereicherten Buchungen ihre gerade
+    # nachgetragene Referenz mitbringen. Nur die sicheren Wege; alles Weichere
+    # fragt der Vertragsdialog. Neue Buchungen bekommen die Kategorie des
+    # Vertrags, angereicherte behalten ihre.
     vertraege_zugeordnet = ordne_nach_referenz(
-        db, neue_buchungen + angereichert
+        db, neue_buchungen + angereichert, kategorie_fuer=neue_buchungen
     )
+
+    # Amazon-Bestellnummer aus dem Bankrohtext: verbindet die Abbuchung mit
+    # einer schon eingelesenen oder später eingelesenen Bestellung. Nur auf
+    # Girokonten, wie im ganzen Amazon-Bereich (amazon.KONTO_TYPEN).
+    if amazon.konto_zaehlt(db, konto_id):
+        for buch in neue_buchungen + angereichert:
+            amazon.setze_bestellnummer(buch)
 
     try:
         db.commit()
@@ -1242,6 +1325,7 @@ async def commit(
         "gebucht_gesetzt": gebucht_gesetzt,
         "aufgefrischt": aufgefrischt,
         "datum_korrigiert": datum_korrigiert,
+        "betrag_korrigiert": betrag_korrigiert,
         "hhb_abgeglichen": hhb_abgeglichen,
         "duplikate": daten["duplikate"],
         "abgleich_vorschlaege": abgleich_vorschlaege,

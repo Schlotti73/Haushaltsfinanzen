@@ -1,7 +1,7 @@
 # Kontoauszug-Muster (PDF-Import)
 
 Der PDF-Kontoauszug-Import (`Import`-Seite) erkennt die Bank über **Muster**, die
-unter **Einstellungen → Kontoauszug-Muster** verwaltet werden. Jedes Muster
+unter **Einstellungen → Import → Kontoauszug-Muster** verwaltet werden. Jedes Muster
 verbindet eine Bank mit Erkennungs-Keywords, optional einem Code-Parser sowie
 einem Beispiel-Screenshot, auf dem die Ziel-Datenbankfelder markiert sind.
 
@@ -35,7 +35,7 @@ Tabelle `kontoauszug_muster` (Modell `KontoauszugMuster`):
 
 **Variante A – nur Muster (ohne Code, generischer Parser):**
 
-1. Einstellungen → Kontoauszug-Muster → *Neues Muster aus Beispiel-Kontoauszug*.
+1. Einstellungen → Import → Kontoauszug-Muster → *Neues Muster aus Beispiel-Kontoauszug*.
 2. Name + Erkennungs-Keywords angeben, Beispiel-PDF hochladen → Muster wird
    angelegt, Screenshot gerendert, Probe-Extraktion angezeigt.
 3. Im Beispiel-Screenshot die Felder markieren (Rechteck aufziehen, Attribut wählen),

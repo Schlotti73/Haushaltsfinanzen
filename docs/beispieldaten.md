@@ -10,7 +10,7 @@ existiert – damit verrät kein Beispiel, wo jemand tatsächlich einkauft.
 |---|---|
 | Geschäfte, Läden, Händler, Empfänger, Orte, Personen | **erfunden**, aus der Liste unten |
 | Banken (Postbank, ING, Sparkasse) | **bleiben echt** – sie benennen die tatsächlich unterstützten Kontoauszugs-Parser |
-| Zahlungsdienste (PayPal, Klarna) und der Amazon-CSV-Abgleich | **bleiben echt** – sie benennen Formate und Funktionen, die die App wirklich behandelt |
+| Zahlungsdienste (PayPal, Klarna) | **bleiben echt** – sie benennen Zahlungswege, die die App wirklich behandelt |
 | Seed-Muster für Kassenzettel und Geschäfte (Alembic-Migrationen) | **bleiben echt** – fiktive Namen würden keine echten Belege erkennen |
 
 Kurz: Was jemand *kauft*, ist erfunden. Was die App *technisch unterstützt*, wird beim Namen genannt.

@@ -33,7 +33,7 @@ from app.database import get_db
 from app.models import Buchung, Konto, WiederkehrendeBuchung
 from app.routers.gebaeude import sammle_offene_ablesungen
 from app.routers.fahrzeuge import sammle_offene_staende, sammle_termine
-from app.routers.vertraege import sammle_fristen
+from app.routers.vertraege import sammle_fristen, sammle_preisgarantien
 from app.schemas import Erinnerung, ErinnerungEintrag
 from app.services import auszug_status
 from app.services import einstellungen as einst
@@ -178,6 +178,29 @@ def _kuendigungen(db: Session, heute: date) -> Erinnerung | None:
     )
 
 
+def _preisgarantien(db: Session, heute: date) -> Erinnerung | None:
+    """Energievertraege, deren Preisgarantie bald endet.
+
+    Haengt am Schalter der Kuendigungs-Erinnerung und an ihrem Vorlauf: beides
+    sagt "jetzt waere der Moment, den Vertrag anzusehen".
+    """
+    tage = einst.erinnerung_kuendigung_tage(db)
+    treffer = sammle_preisgarantien(db, heute, tage)
+    if not treffer:
+        return None
+    naechster = treffer[0]
+    return Erinnerung(
+        art="preisgarantie",
+        text=("Bei einem Vertrag endet die Preisgarantie" if len(treffer) == 1
+              else f"Bei {len(treffer)} Verträgen endet die Preisgarantie"),
+        zusatz=(f"{naechster[0].name}: bis {_de(naechster[1].isoformat())}"
+                if len(treffer) == 1
+                else f"früheste am {_de(naechster[1].isoformat())} ({naechster[0].name})"),
+        anzahl=len(treffer),
+        ziel="/vertraege",
+    )
+
+
 def _fahrzeugtermine(db: Session, heute: date) -> Erinnerung | None:
     """Fahrzeugtermine, die nach Datum oder nach Kilometern naeherruecken.
 
@@ -248,6 +271,7 @@ def list_erinnerungen(db: Session = Depends(get_db), _=Depends(get_current_user)
         arten.append(_ueberfaellig(db, heute))
     if einst.erinnerung_kuendigung_an(db):
         arten.append(_kuendigungen(db, heute))
+        arten.append(_preisgarantien(db, heute))
     if einst.erinnerung_fahrzeug_an(db):
         arten.append(_fahrzeugtermine(db, heute))
     if einst.erinnerung_kmstand_an(db):

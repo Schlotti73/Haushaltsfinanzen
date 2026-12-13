@@ -435,6 +435,7 @@ export default function Import() {
     return {
       datum: offen.filter(([, w]) => w.abstand > 0),
       mehrere: offen.filter(([, w]) => w.mehrere),
+      betrag: offen.filter(([, w]) => w.betrag_vorher != null),
     }
   }
 
@@ -566,6 +567,7 @@ export default function Import() {
               {ergebnis.gebucht_gesetzt > 0 && ` · ${ergebnis.gebucht_gesetzt} auf "gebucht" gesetzt`}
               {ergebnis.aufgefrischt > 0 && ` · ${ergebnis.aufgefrischt} Duplikate aufgefrischt`}
               {ergebnis.datum_korrigiert > 0 && ` · ${ergebnis.datum_korrigiert}× Datum auf das Bankdatum korrigiert`}
+              {ergebnis.betrag_korrigiert > 0 && ` · ${ergebnis.betrag_korrigiert}× Betrag auf den Bankbetrag berichtigt`}
               {ergebnis.hhb_abgeglichen > 0 && ` · ${ergebnis.hhb_abgeglichen}× Haushaltsbuch-Eintrag abgeglichen`}
             </p>
             {/* Nachrechnen gegen die Bank, nicht gegen die eigene Erwartung. */}
@@ -875,7 +877,7 @@ export default function Import() {
               sonst wandert eine Buchung still auf ein anderes Datum. */}
           {(() => {
             const h = hinweisZeilen()
-            if (!h.datum.length && !h.mehrere.length) return null
+            if (!h.datum.length && !h.mehrere.length && !h.betrag.length) return null
             return (
               <div className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 space-y-1">
                 {h.datum.length > 0 && (
@@ -884,6 +886,13 @@ export default function Import() {
                     (um {Math.min(...h.datum.map(([, w]) => w.abstand))}–
                     {Math.max(...h.datum.map(([, w]) => w.abstand))} Tage). Das ist die Korrektur
                     falsch erfasster Daten – bitte stichprobenweise aufklappen und ansehen.
+                  </div>
+                )}
+                {h.betrag.length > 0 && (
+                  <div>
+                    <strong>{h.betrag.length} {h.betrag.length === 1 ? 'Buchung bekommt' : 'Buchungen bekommen'} den Bankbetrag</strong>:
+                    sie waren mit einem um bis zu 1 € abweichenden Betrag erfasst (gleicher Empfänger,
+                    höchstens 3 Tage daneben). Ohne Zuordnung würden sie doppelt angelegt.
                   </div>
                 )}
                 {h.mehrere.length > 0 && (
@@ -1045,10 +1054,16 @@ export default function Import() {
                                         && `Datum der vorhandenen Buchung wird um ${trefferHinweis.abstand} Tag(e) verschoben`,
                                       trefferHinweis.mehrere
                                         && 'Mehrere gleich gute Kandidaten – die Wahl ist geraten',
+                                      trefferHinweis.betrag_vorher != null
+                                        && `Erfasst waren ${fmt(trefferHinweis.betrag_vorher)} – der Betrag wird auf den Bankbetrag berichtigt`,
                                     ].filter(Boolean).join(' · ')}
                                   >
                                     ✓ Treffer –{' '}
-                                    {trefferHinweis.abstand > 0 ? `${trefferHinweis.abstand} T.` : 'geraten'}
+                                    {[
+                                      trefferHinweis.betrag_vorher != null && `Betrag weicht ab (${fmt(trefferHinweis.betrag_vorher)})`,
+                                      trefferHinweis.abstand > 0 && `${trefferHinweis.abstand} T.`,
+                                      trefferHinweis.mehrere && 'geraten',
+                                    ].filter(Boolean).join(' · ')}
                                   </span>
                                 : <span className="badge bg-green-100 text-green-800">✓ Treffer</span>
                             )}

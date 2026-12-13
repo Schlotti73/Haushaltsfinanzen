@@ -322,6 +322,11 @@ class BuchungOut(OrmBase):
     auszug_bis: Optional[str] = None
     gegenbuchung_konto_id: Optional[int] = None
     positionen: List[BuchungPositionOut] = []
+    # Amazon: Bestellnummer aus dem Bankrohtext und die Kurznamen der Artikel,
+    # sofern die Bestellung eingelesen ist.
+    bestellnummer: Optional[str] = None
+    amazon_artikel: List[str] = []
+    amazon_teil: Optional[dict] = None
 
 
 class BuchungCreate(BaseModel):
@@ -882,24 +887,48 @@ class MitziehenAuswahl(BaseModel):
 
 
 # ── Verträge und laufende Verpflichtungen ───────────────────────────────────
+VERTRAGSARTEN = (
+    "versicherung", "energie", "telekom", "abo", "kredit", "miete", "abgabe", "sonstiges",
+)
+
+
+def _art_pruefen(v: Optional[str]) -> Optional[str]:
+    if v is not None and v not in VERTRAGSARTEN:
+        raise ValueError("art muss eine von " + ", ".join(VERTRAGSARTEN) + " sein")
+    return v
+
+
 class VertragBase(BaseModel):
     name: str
+    # Feste Liste, siehe VERTRAGSARTEN. "abgabe" = öffentliche Abgabe:
+    # Bescheid statt Kündigung, `vertragsnummer` ist das Kassenzeichen.
+    art: str = "sonstiges"
     anbieter: Optional[str] = None
     vertragsnummer: Optional[str] = None
     kundennummer: Optional[str] = None
     kategorie_id: Optional[int] = None
     konto_id: Optional[int] = None
     empfaenger_id: Optional[int] = None
-    # Kostenstelle: Versicherung, Steuer und Leasing gehoeren zu einem Fahrzeug.
+    # Kostenstelle: Versicherung, Steuer und Leasing gehoeren zu einem Fahrzeug,
+    # Grundsteuer, Abfall oder Strom zu einem Gebaeude - nie zu beiden.
     fahrzeug_id: Optional[int] = None
+    gebaeude_id: Optional[int] = None
     mandatsreferenz: Optional[str] = None
     beginn: Optional[str] = None
     laufzeit_bis: Optional[str] = None
     kuendigungsfrist: Optional[int] = None
     kuendigungsfrist_einheit: str = "monate"
     verlaengerung_monate: Optional[int] = None
+    bescheid_vom: Optional[str] = None
+    # Angaben je Art; welche Schluessel es gibt, sagt frontend/src/data/vertragsarten.js.
+    zusatz: Optional[dict] = None
     notiz: Optional[str] = None
     aktiv: bool = True
+
+    @field_validator("art")
+    @classmethod
+    def _art(cls, v: str) -> str:
+        return _art_pruefen(v)
 
     @field_validator("kuendigungsfrist_einheit")
     @classmethod
@@ -921,6 +950,7 @@ class VertragCreate(VertragBase):
 
 class VertragUpdate(BaseModel):
     name: Optional[str] = None
+    art: Optional[str] = None
     anbieter: Optional[str] = None
     vertragsnummer: Optional[str] = None
     kundennummer: Optional[str] = None
@@ -928,16 +958,24 @@ class VertragUpdate(BaseModel):
     konto_id: Optional[int] = None
     empfaenger_id: Optional[int] = None
     fahrzeug_id: Optional[int] = None
+    gebaeude_id: Optional[int] = None
     mandatsreferenz: Optional[str] = None
     beginn: Optional[str] = None
     laufzeit_bis: Optional[str] = None
     kuendigungsfrist: Optional[int] = None
     kuendigungsfrist_einheit: Optional[str] = None
     verlaengerung_monate: Optional[int] = None
+    bescheid_vom: Optional[str] = None
+    zusatz: Optional[dict] = None
     gekuendigt_am: Optional[str] = None
     endet_am: Optional[str] = None
     notiz: Optional[str] = None
     aktiv: Optional[bool] = None
+
+    @field_validator("art")
+    @classmethod
+    def _art(cls, v: Optional[str]) -> Optional[str]:
+        return _art_pruefen(v)
 
 
 class VertragOut(OrmBase, VertragBase):
@@ -961,6 +999,10 @@ class VertragOut(OrmBase, VertragBase):
     konto_name: Optional[str] = None
     empfaenger_name: Optional[str] = None
     fahrzeug_name: Optional[str] = None
+    gebaeude_name: Optional[str] = None
+    # Nur nach dem Speichern: wie viele schon gebuchte Zahlungen ueber die
+    # Kundennummer bzw. das Kassenzeichen gerade zugeordnet wurden.
+    rueckwirkend_zugeordnet: int = 0
 
 
 class VertragKandidat(BaseModel):

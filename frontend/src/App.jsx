@@ -17,6 +17,7 @@ import Wiederkehrend from './pages/Wiederkehrend'
 import Haushaltsbuch from './pages/Haushaltsbuch'
 import Geschaefte from './pages/Geschaefte'
 import Empfaenger from './pages/Empfaenger'
+import Amazon from './pages/Amazon'
 import Import from './pages/Import'
 import Einstellungen from './pages/Einstellungen'
 import Hilfe from './pages/Hilfe'
@@ -52,7 +53,8 @@ function AppRoutes() {
         <Route path="benutzer" element={<Benutzer />} />
         <Route path="empfaenger" element={<Empfaenger />} />
         <Route path="import" element={<Import />} />
-        <Route path="einstellungen" element={<Einstellungen />} />
+        <Route path="amazon-bestellungen" element={<Amazon />} />
+        <Route path="einstellungen/:gruppe?" element={<Einstellungen />} />
         <Route path="hilfe" element={<Hilfe />} />
       </Route>
     </Routes>

@@ -12,7 +12,7 @@ from app.server_config import erlaubte_origins
 from app.routers import (
     auth, buchungen, kategorien, konten, projekte, wiederkehrend,
     statistik, belege, generierung,
-    empfaenger, import_pdf, import_regel,
+    empfaenger, import_pdf, import_regel, amazon,
     geschaeft, haushaltsbuch, einstellungen, datenbanken, gebaeude,
     vertraege, fahrzeuge, erinnerungen, update,
 )
@@ -74,6 +74,7 @@ app.include_router(belege.router, prefix="/api")
 app.include_router(generierung.router, prefix="/api")
 app.include_router(empfaenger.router, prefix="/api")
 app.include_router(import_pdf.router, prefix="/api")
+app.include_router(amazon.router, prefix="/api")
 app.include_router(import_regel.router, prefix="/api")
 app.include_router(geschaeft.router, prefix="/api")
 app.include_router(haushaltsbuch.router, prefix="/api")

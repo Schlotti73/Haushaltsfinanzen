@@ -4,7 +4,9 @@ import {
   ArcElement, BarElement, CategoryScale, LinearScale, Legend, Tooltip,
 } from 'chart.js'
 import { Bar, Pie } from 'react-chartjs-2'
-import { belegeApi, gebaeudeApi, kategorienApi } from '../api'
+import { Link } from 'react-router-dom'
+import { belegeApi, gebaeudeApi, kategorienApi, vertraegeApi } from '../api'
+import { vertragsart } from '../data/vertragsarten'
 import { useAuth } from '../AuthContext'
 import KategorieSelect from '../components/KategorieSelect'
 import Modal from '../components/Modal'
@@ -168,7 +170,7 @@ export default function Gebaeude() {
 
       <div className="flex gap-1 border-b border-gray-200">
         {[['uebersicht', 'Übersicht'], ['zaehler', 'Zähler'], ['nebenkosten', 'Nebenkosten'],
-          ['stammdaten', 'Stammdaten']].map(([wert, text]) => (
+          ['vertraege', 'Verträge'], ['stammdaten', 'Stammdaten']].map(([wert, text]) => (
           <button
             key={wert}
             className={`px-3 py-2 text-sm border-b-2 -mb-px ${
@@ -214,6 +216,9 @@ export default function Gebaeude() {
           onAenderung={laden}
         />
       )}
+      {!laedt && gewaehltId && reiter === 'vertraege' && (
+        <GebaeudeVertraege gebaeudeId={gewaehltId} istAdmin={istAdmin} />
+      )}
       {reiter === 'stammdaten' && (
         <Stammdaten
           gebaeude={gewaehlt}
@@ -228,6 +233,84 @@ export default function Gebaeude() {
         />
       )}
       {dialog}
+    </div>
+  )
+}
+
+// ── Verträge am Gebäude ─────────────────────────────────────────────────────
+// Nur eine Liste: der Vertrag lebt in „Verträge“, das Gebäude ist seine
+// Kostenstelle (vertraege.gebaeude_id). Die Nebenkosten rechnen weiter über
+// die Kategorien, nicht über diese Zuordnung.
+function vertragTermin(v) {
+  const de = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : '')
+  if (v.art === 'abgabe') return v.bescheid_vom ? `Bescheid vom ${de(v.bescheid_vom)}` : 'kein Bescheid'
+  if (v.gekuendigt_am) return v.endet_am ? `gekündigt, endet ${de(v.endet_am)}` : 'gekündigt'
+  if (v.kuendigen_bis) return `kündigen bis ${de(v.kuendigen_bis)}`
+  return v.laufzeit_bis ? 'läuft aus' : 'jederzeit kündbar'
+}
+
+function GebaeudeVertraege({ gebaeudeId, istAdmin }) {
+  const [liste, setListe] = useState(null)
+
+  useEffect(() => {
+    let aktiv = true
+    vertraegeApi.list(false, { gebaeude_id: gebaeudeId }).then((r) => { if (aktiv) setListe(r.data) })
+    return () => { aktiv = false }
+  }, [gebaeudeId])
+
+  if (!liste) return <div className="text-gray-400 text-sm">Lädt…</div>
+
+  return (
+    <div className="card overflow-hidden p-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 pb-2">
+        <p className="text-sm text-gray-600">
+          Verträge, die diesem Gebäude zugeordnet sind – Strom, Wasser, Grundsteuer, Wohngebäudeversicherung.
+        </p>
+        {istAdmin && (
+          <Link to={`/vertraege?neu=1&gebaeude=${gebaeudeId}`} className="btn btn-secondary btn-sm">
+            + Vertrag für dieses Gebäude
+          </Link>
+        )}
+      </div>
+      {liste.length === 0 ? (
+        <p className="px-4 pb-4 text-sm text-gray-500">
+          Noch keiner. Im Vertrag unter „Gehört zu“ dieses Gebäude wählen.
+        </p>
+      ) : (
+        <table className="tabelle-mobil min-w-full text-sm">
+          <thead className="bg-gray-50 text-gray-500 text-xs uppercase">
+            <tr>
+              <th className="px-4 py-2 text-left">Vertrag</th>
+              <th className="px-4 py-2 text-left">Art</th>
+              <th className="px-4 py-2 text-right">Soll / Jahr</th>
+              <th className="px-4 py-2 text-left">Termin</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {liste.map((v) => {
+              const art = vertragsart(v.art)
+              const unter = art.unterart(v.zusatz || {})
+              return (
+                <tr key={v.id}>
+                  <td className="px-4 py-2">
+                    <Link to={`/vertraege?id=${v.id}`} className="font-medium text-blue-700 hover:underline">{v.name}</Link>
+                    <div className="text-xs text-gray-500">{v.anbieter || '–'}</div>
+                  </td>
+                  <td className="px-4 py-2">
+                    <span className={`inline-flex text-xs px-2 py-0.5 rounded font-medium ${art.klasse}`}>
+                      {art.label}{unter ? ` · ${unter}` : ''}
+                    </span>
+                  </td>
+                  <td className="px-4 py-2 text-right tabular-nums">
+                    {v.raten_anzahl ? euro(Math.abs(v.soll_jahr)) : '–'}
+                  </td>
+                  <td className="px-4 py-2 text-gray-600">{vertragTermin(v)}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      )}
     </div>
   )
 }

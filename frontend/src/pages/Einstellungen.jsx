@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../AuthContext'
-import { useNavigate } from 'react-router-dom'
-import { einstellungenApi } from '../api'
+import { useNavigate, useParams } from 'react-router-dom'
+import { einstellungenApi, updateApi } from '../api'
 import KontoauszugMuster from '../components/KontoauszugMuster'
 import KassenzettelMuster from '../components/KassenzettelMuster'
 import ImportRegeln from '../components/ImportRegeln'
@@ -25,6 +25,17 @@ const DEFAULT = {
 // maßgeblichen Defaults stehen in backend/app/services/einstellungen.py.
 const ABGLEICH_DEFAULT = { betrag_toleranz: 5, tage_toleranz: 5 }
 
+// Die Seite war eine lange Liste aus zwölf Karten. Sie ist in fünf Gruppen
+// geteilt, von denen immer nur eine zu sehen ist. Die Gruppe steht in der URL
+// (/einstellungen/import), damit ein Verweis direkt dorthin führen kann.
+const GRUPPEN = [
+  ['allgemein', 'Allgemein'],
+  ['sicherheit', 'Sicherheit'],
+  ['dashboard', 'Dashboard'],
+  ['import', 'Import'],
+  ['daten', 'Daten'],
+]
+
 function formatGroesse(bytes) {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
@@ -40,6 +51,18 @@ function formatDatum(name) {
 export default function Einstellungen() {
   const { user } = useAuth()
   const navigate = useNavigate()
+  const { gruppe: gruppeParam } = useParams()
+  const gruppe = GRUPPEN.some(([id]) => id === gruppeParam) ? gruppeParam : 'allgemein'
+  const waehleGruppe = (id) => navigate(`/einstellungen/${id}`)
+  // Liegt ein Update bereit, trägt der Reiter „Allgemein" einen Punkt – sonst
+  // fiele der Hinweis nur auf, wenn man gerade dort steht.
+  const [updateBereit, setUpdateBereit] = useState(false)
+  useEffect(() => {
+    updateApi.status().then(r => setUpdateBereit(!!r.data?.neuer)).catch(() => {})
+  }, [])
+  useEffect(() => {
+    if (gruppeParam && gruppeParam !== gruppe) navigate('/einstellungen', { replace: true })
+  }, [gruppeParam, gruppe, navigate])
   // Im Container gibt es keine Windows-Aufgabenplanung: das Backup loest ein
   // zweiter Container aus, der dieselbe backup.json liest. Die Uhrzeit wirkt
   // dort also sofort, der Aufgabenname gar nicht - und ein Feld, das nichts
@@ -212,11 +235,40 @@ export default function Einstellungen() {
         </div>
       )}
 
+      {/* Auf dem Handy wird aus den Reitern eine Auswahlliste – fünf Reiter
+          passen nicht in eine Zeile. */}
+      <div className="sm:hidden">
+        <label htmlFor="einst-gruppe" className="block text-xs text-gray-500 mb-1">Bereich</label>
+        <select
+          id="einst-gruppe"
+          className="input w-full font-semibold"
+          value={gruppe}
+          onChange={e => waehleGruppe(e.target.value)}
+        >
+          {GRUPPEN.map(([id, text]) => (
+            <option key={id} value={id}>
+              {id === 'allgemein' && updateBereit ? `${text} – Update verfügbar` : text}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div role="tablist" aria-label="Bereiche der Einstellungen" className="hidden sm:flex flex-wrap gap-1 border-b border-gray-200">
+        {GRUPPEN.map(([id, text]) => (
+          <button key={id} type="button" role="tab" aria-selected={gruppe === id}
+            onClick={() => waehleGruppe(id)}
+            className={`min-h-[40px] px-4 -mb-px border-b-2 text-sm inline-flex items-center gap-1.5 ${gruppe === id ? 'border-blue-600 text-blue-700 font-semibold' : 'border-transparent text-gray-600 hover:text-gray-900'}`}>
+            {text}
+            {id === 'allgemein' && updateBereit && (
+              <span className="w-2 h-2 rounded-full bg-blue-600" title="Update verfügbar" aria-label="Update verfügbar" />
+            )}
+          </button>
+        ))}
+      </div>
+
+      {gruppe === 'allgemein' && (<>
       {/* Ganz oben: wer hier nachsieht, sucht meist zuerst Version und
           Herkunft der Anwendung, bevor er etwas einstellt. */}
       <UeberBereich />
-
-      <MfaBereich />
 
       <UpdateBereich />
 
@@ -262,6 +314,11 @@ export default function Einstellungen() {
         </div>
       </div>
 
+      </>)}
+
+      {gruppe === 'sicherheit' && <MfaBereich />}
+
+      {gruppe === 'dashboard' && (<>
       {/* Anzeigeoptionen des Dashboards */}
       <div className="card p-5 space-y-3">
         <h3 className="font-semibold text-gray-700">Dashboard</h3>
@@ -387,6 +444,9 @@ export default function Einstellungen() {
         </div>
       </div>
 
+      </>)}
+
+      {gruppe === 'import' && (<>
       {/* Toleranzen für den Abgleich in der Kontoauszug-Import-Vorschau */}
       <form onSubmit={onAbgleichSpeichern} className="card p-5 space-y-4">
         <h3 className="font-semibold text-gray-700">Import-Abgleich</h3>
@@ -444,6 +504,9 @@ export default function Einstellungen() {
         <KassenzettelMuster />
       </div>
 
+      </>)}
+
+      {gruppe === 'daten' && (<>
       {/* Datenbanken (Mehrfach-DB-Verwaltung) */}
       <div className="card p-5">
         <Datenbanken />
@@ -627,6 +690,7 @@ export default function Einstellungen() {
           </div>
         )}
       </div>
+      </>)}
 
     </div>
   )

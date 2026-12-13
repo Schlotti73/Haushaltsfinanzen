@@ -433,7 +433,8 @@ export const erinnerungenApi = {
 
 // ── Verträge und laufende Verpflichtungen ───────────────────────────────────
 export const vertraegeApi = {
-  list: (nurLaufend = false) => api.get('/vertraege', { params: { nur_laufend: nurLaufend } }),
+  // filter: { gebaeude_id } oder { fahrzeug_id } für die Liste an einem Gebäude bzw. Fahrzeug.
+  list: (nurLaufend = false, filter = {}) => api.get('/vertraege', { params: { nur_laufend: nurLaufend, ...filter } }),
   get: (id) => api.get(`/vertraege/${id}`),
   create: (data) => api.post('/vertraege', data),
   update: (id, data) => api.patch(`/vertraege/${id}`, data),
@@ -517,4 +518,23 @@ export const gebaeudeApi = {
   kostenkategorieAdd: (id, kategorieId) =>
     api.post(`/gebaeude/${id}/kostenkategorien`, null, { params: { kategorie_id: kategorieId } }),
   kostenkategorieDelete: (zuordnungId) => api.delete(`/gebaeude/kostenkategorien/${zuordnungId}`),
+}
+
+// ── Amazon-Bestellungen ─────────────────────────────────────────────────────
+export const amazonApi = {
+  vorschau: (bestellungen) => api.post('/amazon/vorschau', { bestellungen }),
+  screenshot: (dateien) => {
+    const fd = new FormData()
+    dateien.forEach((d, i) => fd.append('bilder', d, d.name || `bild-${i + 1}.png`))
+    return api.post('/amazon/screenshot', fd)
+  },
+  uebernehmen: (bestellungen, quelle) => api.post('/amazon/uebernehmen', { bestellungen, quelle }),
+  bestellungen: (params) => api.get('/amazon/bestellungen', { params }),
+  artikelAendern: (id, kurzname) => api.patch(`/amazon/artikel/${id}`, { kurzname }),
+  kandidaten: (id) => api.get(`/amazon/bestellungen/${id}/kandidaten`),
+  zuordnen: (id, buchungId) => api.post(`/amazon/bestellungen/${id}/zuordnen`, { buchung_id: buchungId }),
+  loesen: (buchungId) => api.post(`/amazon/buchungen/${buchungId}/loesen`),
+  artikelZuweisen: (buchungId, artikelIds) => api.put(`/amazon/buchungen/${buchungId}/artikel`, { artikel_ids: artikelIds }),
+  loeschen: (id) => api.delete(`/amazon/bestellungen/${id}`),
+  andersBezahlt: (id, wert) => api.patch(`/amazon/bestellungen/${id}`, { anders_bezahlt: wert }),
 }

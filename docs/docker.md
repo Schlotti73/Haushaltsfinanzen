@@ -107,7 +107,7 @@ an; ein zweites Mount braucht es dafür nicht.
 docker compose pull && docker compose up -d
 ```
 
-Denselben Befehl zeigt die Oberfläche unter *Einstellungen → Programm-Update*,
+Denselben Befehl zeigt die Oberfläche unter *Einstellungen → Allgemein → Programm-Update*,
 sobald ein neueres Release vorliegt.
 
 Beim Start vergleicht der Container die Alembic-Revision der Datenbank mit der
@@ -171,7 +171,7 @@ ist verlustfrei.
 ## Backup
 
 Das nächtliche Backup löst der Container `backup` aus; er liest dieselbe
-`config/backup.json`, die in der Oberfläche unter *Einstellungen → Backup*
+`config/backup.json`, die in der Oberfläche unter *Einstellungen → Daten → Automatisches Backup*
 steht. `aktiviert`, `uhrzeit` und `behalten` wirken also unmittelbar, ohne
 Neustart. Gesichert werden Datenbank **und** alle vier Datei-Ablagen in einem
 ZIP – die Datenbank allein genügt nicht, sonst zeigte nach einem Restore jeder

@@ -1,8 +1,12 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   vertraegeApi, kontenApi, kategorienApi, empfaengerApi, wiederkehrendApi, belegeApi,
-  fahrzeugeApi,
+  fahrzeugeApi, gebaeudeApi,
 } from '../api'
+import {
+  VERTRAGSARTEN, vertragsart, sichtbareFelder, zusatzBereinigt, zusatzText,
+} from '../data/vertragsarten'
 import { useConfirm } from '../components/useConfirm'
 import KategorieSelect from '../components/KategorieSelect'
 import { PencilIcon } from '../components/icons'
@@ -33,10 +37,43 @@ const RHYTHMUS_LABEL = {
 }
 
 const LEER = {
-  name: '', anbieter: '', vertragsnummer: '', kundennummer: '',
-  kategorie_id: '', konto_id: '', empfaenger_id: '', mandatsreferenz: '', fahrzeug_id: '',
+  name: '', art: 'sonstiges', anbieter: '', vertragsnummer: '', kundennummer: '',
+  kategorie_id: '', konto_id: '', empfaenger_id: '', mandatsreferenz: '', fahrzeug_id: '', gebaeude_id: '',
   beginn: '', laufzeit_bis: '', kuendigungsfrist: '',
-  kuendigungsfrist_einheit: 'monate', verlaengerung_monate: '', notiz: '', aktiv: true,
+  kuendigungsfrist_einheit: 'monate', verlaengerung_monate: '', bescheid_vom: '', zusatz: {},
+  notiz: '', aktiv: true,
+}
+
+/** Bei der öffentlichen Abgabe heißen drei Felder anders – gespeichert wird
+ *  in denselben Spalten, damit Zuordnung und Suche nichts Neues lernen müssen. */
+function feldname(art, feld) {
+  if (art !== 'abgabe') {
+    return { anbieter: 'Anbieter', vertragsnummer: 'Vertragsnummer', beginn: 'Beginn' }[feld]
+  }
+  return { anbieter: 'Behörde', vertragsnummer: 'Kassenzeichen / Aktenzeichen', beginn: 'gilt ab' }[feld]
+}
+
+function ArtBadge({ art, zusatz }) {
+  const a = vertragsart(art)
+  const unter = a.unterart(zusatz || {})
+  return (
+    <span className={`inline-flex text-xs px-2 py-0.5 rounded font-medium whitespace-nowrap ${a.klasse}`}>
+      {a.label}{unter ? ` · ${unter}` : ''}
+    </span>
+  )
+}
+
+/** Was unter „Gehört zu" angezeigt wird: Name plus Kennzeichen bzw. Ort. */
+function bezugText(v, fahrzeuge, gebaeude) {
+  if (v.fahrzeug_id) {
+    const fz = (fahrzeuge || []).find(x => x.id === v.fahrzeug_id)
+    return [v.fahrzeug_name || fz?.name, fz?.kennzeichen].filter(Boolean).join(' · ') || null
+  }
+  if (v.gebaeude_id) {
+    const g = (gebaeude || []).find(x => x.id === v.gebaeude_id)
+    return [v.gebaeude_name || g?.name, g?.ort].filter(Boolean).join(' · ') || null
+  }
+  return null
 }
 
 /**
@@ -48,6 +85,13 @@ const LEER = {
  * Laufzeit laeuft ohne Verlaengerung aus.
  */
 function terminAnsicht(v) {
+  if (v.art === 'abgabe') {
+    return {
+      text: v.bescheid_vom ? `Bescheid vom ${fmtDatum(v.bescheid_vom)}` : 'kein Bescheid',
+      art: 'ruhig',
+      zusatz: v.beginn ? `gilt ab ${fmtDatum(v.beginn)}` : 'nicht kündbar',
+    }
+  }
   if (v.gekuendigt_am) {
     return {
       text: 'gekündigt', art: 'aus',
@@ -57,6 +101,11 @@ function terminAnsicht(v) {
   const frist = v.kuendigungsfrist
     ? `${fristText(v.kuendigungsfrist, v.kuendigungsfrist_einheit)} Frist`
     : 'keine Frist hinterlegt'
+  if (v.art === 'kredit') {
+    return v.laufzeit_bis
+      ? { text: 'läuft aus', art: 'aus', zusatz: `Laufzeit bis ${fmtDatum(v.laufzeit_bis)}` }
+      : { text: '–', art: 'ruhig', zusatz: 'keine Laufzeit hinterlegt' }
+  }
   if (!v.laufzeit_bis) {
     return { text: 'jederzeit', art: 'ruhig', zusatz: `${frist}, keine Laufzeit` }
   }
@@ -74,6 +123,12 @@ function terminAnsicht(v) {
   }
 }
 
+const HERKUNFT_LABEL = {
+  mandatsreferenz: 'Mandatsreferenz', kundennummer: 'Kundennummer', kassenzeichen: 'Kassenzeichen',
+  vorlage: 'Vorlage', manuell: 'manuell',
+}
+const HERKUNFT_SICHER = new Set(['mandatsreferenz', 'kundennummer', 'kassenzeichen'])
+
 const TERMIN_KLASSE = {
   eilig: 'bg-red-100 text-red-800',
   warn: 'bg-amber-100 text-amber-800',
@@ -82,10 +137,32 @@ const TERMIN_KLASSE = {
 }
 
 // ── Formular ────────────────────────────────────────────────────────────────
-function VertragForm({ initial, kategorien, konten, empfaenger, fahrzeuge, onSave, onCancel }) {
-  const [f, setF] = useState(initial || LEER)
+function VertragForm({ initial, kategorien, konten, empfaenger, fahrzeuge, gebaeude, onSave, onCancel }) {
+  const [f, setF] = useState(() => ({ ...LEER, ...(initial || {}), zusatz: { ...((initial || {}).zusatz || {}) } }))
   const [fehler, setFehler] = useState('')
   const set = (k, v) => setF(prev => ({ ...prev, [k]: v }))
+  const setZusatz = (k, v) => setF(prev => ({ ...prev, zusatz: { ...prev.zusatz, [k]: v } }))
+  const art = vertragsart(f.art)
+  // Arten ohne Bezug (Telekom, Abo, Sonstiges) zeigen „Gehört zu“ trotzdem,
+  // wenn der Vertrag schon einen hat - sonst löschte bei einem Altvertrag auf
+  // „Sonstiges“ schon das Speichern der Notiz die Fahrzeug-Zuordnung.
+  const bezugArt = art.bezug || (initial?.fahrzeug_id || initial?.gebaeude_id ? 'wahl' : null)
+  const abgabe = f.art === 'abgabe'
+  const mitFrist = !['abgabe', 'kredit'].includes(f.art)
+  const felder = sichtbareFelder(f.art, f.zusatz)
+
+  // „Gehört zu" als ein Wert: "f:3" Fahrzeug, "g:1" Gebäude - bei Arten mit
+  // Wahl ist es eine Auswahlliste mit zwei Gruppen.
+  const bezugWert = f.fahrzeug_id ? `f:${f.fahrzeug_id}` : f.gebaeude_id ? `g:${f.gebaeude_id}` : ''
+  const setBezug = wert => setF(prev => ({
+    ...prev,
+    fahrzeug_id: wert.startsWith('f:') ? wert.slice(2) : '',
+    gebaeude_id: wert.startsWith('g:') ? wert.slice(2) : '',
+  }))
+  const fz = bezugArt === 'wahl' || bezugArt === 'fahrzeug'
+    ? (fahrzeuge || []).find(x => String(x.id) === String(f.fahrzeug_id)) : null
+  const geb = bezugArt === 'wahl' || bezugArt === 'gebaeude'
+    ? (gebaeude || []).find(x => String(x.id) === String(f.gebaeude_id)) : null
 
   // Dieselbe Rechnung wie im Backend, nur fuer die Vorschau waehrend des
   // Tippens: Laufzeitende minus Frist, bei verstrichenem Termin so oft um die
@@ -105,6 +182,7 @@ function VertragForm({ initial, kategorien, konten, empfaenger, fahrzeuge, onSav
       return x
     }
     let termin = minusFrist(ende)
+    if (!mitFrist) return null
     const verl = Number(f.verlaengerung_monate)
     let schritte = 0
     while (termin < heute && verl > 0 && schritte < 200) {
@@ -122,28 +200,34 @@ function VertragForm({ initial, kategorien, konten, empfaenger, fahrzeuge, onSav
       String(d.getDate()).padStart(2, '0'),
     ].join('-')
     return { termin: iso(termin), ende: iso(ende) }
-  }, [f.laufzeit_bis, f.kuendigungsfrist, f.kuendigungsfrist_einheit, f.verlaengerung_monate])
+  }, [f.laufzeit_bis, f.kuendigungsfrist, f.kuendigungsfrist_einheit, f.verlaengerung_monate, mitFrist])
 
   const zahl = (wert) => (wert === '' || wert === null ? null : Number(wert))
 
   const handleSubmit = async e => {
     e.preventDefault()
     setFehler('')
+    // Was die Art nicht kennt, wird leer geschickt - sonst bliebe beim
+    // Wechsel von Versicherung zu Telekom das Fahrzeug unsichtbar hängen.
+    const bezug = bezugArt
     try {
       await onSave({
         ...f,
         anbieter: f.anbieter || null,
         vertragsnummer: f.vertragsnummer || null,
-        kundennummer: f.kundennummer || null,
+        kundennummer: abgabe ? null : (f.kundennummer || null),
         kategorie_id: zahl(f.kategorie_id),
         konto_id: zahl(f.konto_id),
         empfaenger_id: zahl(f.empfaenger_id),
-        fahrzeug_id: zahl(f.fahrzeug_id),
+        fahrzeug_id: bezug === 'wahl' || bezug === 'fahrzeug' ? zahl(f.fahrzeug_id) : null,
+        gebaeude_id: bezug === 'wahl' || bezug === 'gebaeude' ? zahl(f.gebaeude_id) : null,
         mandatsreferenz: f.mandatsreferenz || null,
         beginn: f.beginn || null,
-        laufzeit_bis: f.laufzeit_bis || null,
-        kuendigungsfrist: zahl(f.kuendigungsfrist),
-        verlaengerung_monate: zahl(f.verlaengerung_monate),
+        laufzeit_bis: abgabe ? null : (f.laufzeit_bis || null),
+        kuendigungsfrist: mitFrist ? zahl(f.kuendigungsfrist) : null,
+        verlaengerung_monate: mitFrist ? zahl(f.verlaengerung_monate) : null,
+        bescheid_vom: abgabe ? (f.bescheid_vom || null) : null,
+        zusatz: zusatzBereinigt(f.art, f.zusatz),
         notiz: f.notiz || null,
       })
     } catch (err) {
@@ -157,6 +241,24 @@ function VertragForm({ initial, kategorien, konten, empfaenger, fahrzeuge, onSav
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div>
+        <p className="font-semibold text-gray-800 mb-2 text-sm">Art</p>
+        <div role="radiogroup" aria-label="Art des Vertrags" className="flex flex-wrap gap-2">
+          {VERTRAGSARTEN.map(a => (
+            <button key={a.id} type="button" role="radio" aria-checked={f.art === a.id}
+                    onClick={() => set('art', a.id)}
+                    className={`min-h-[36px] px-3 rounded-full border text-[13px] font-medium ${
+                      f.art === a.id ? 'bg-blue-700 border-blue-700 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'
+                    }`}>
+              {a.label}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-gray-500 mt-1">
+          Die Art bestimmt die Felder. Bei der öffentlichen Abgabe gibt es keine Kündigung, sondern einen Bescheid.
+        </p>
+      </div>
+
+      <div>
         <p className="font-semibold text-gray-800 mb-2 text-sm">Wer und was</p>
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -164,40 +266,136 @@ function VertragForm({ initial, kategorien, konten, empfaenger, fahrzeuge, onSav
             <input className="input" required autoFocus value={f.name} onChange={e => set('name', e.target.value)} />
           </div>
           <div>
-            <label className="label">Anbieter</label>
+            <label className="label">{feldname(f.art, 'anbieter')}</label>
             <input className="input" value={f.anbieter || ''} onChange={e => set('anbieter', e.target.value)} />
           </div>
           <div>
             <label className="label">Kategorie</label>
             <KategorieSelect kategorien={kategorien} value={f.kategorie_id} onChange={id => set('kategorie_id', id ?? '')} />
-            <p className="text-xs text-gray-500 mt-1">Derselbe Baum wie bei den Buchungen – kein zweites Ordnungssystem.</p>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="label">Vertragsnummer</label>
-              <input className="input" value={f.vertragsnummer || ''} onChange={e => set('vertragsnummer', e.target.value)} />
-            </div>
-            <div>
-              <label className="label">Kundennummer</label>
-              <input className="input" value={f.kundennummer || ''} onChange={e => set('kundennummer', e.target.value)} />
-            </div>
-          </div>
-          <div>
-            <label className="label">Fahrzeug</label>
-            <select className="input" value={f.fahrzeug_id || ''} onChange={e => set('fahrzeug_id', e.target.value)}>
-              <option value="">– keines –</option>
-              {(fahrzeuge || []).map(fz => <option key={fz.id} value={fz.id}>{fz.name}</option>)}
-            </select>
             <p className="text-xs text-gray-500 mt-1">
-              Versicherung, Steuer oder Leasing: der Vertrag bleibt hier, das Fahrzeug ist nur
-              seine Kostenstelle und zeigt ihn mit an.
+              Derselbe Baum wie bei den Buchungen. Neu importierte Zahlungen des Vertrags bekommen diese Kategorie.
             </p>
           </div>
+          <div className={abgabe ? '' : 'grid grid-cols-2 gap-3'}>
+            <div>
+              <label className="label">{feldname(f.art, 'vertragsnummer')}</label>
+              <input className="input" value={f.vertragsnummer || ''} onChange={e => set('vertragsnummer', e.target.value)} />
+            </div>
+            {!abgabe && (
+              <div>
+                <label className="label">Kundennummer</label>
+                <input className="input" value={f.kundennummer || ''} onChange={e => set('kundennummer', e.target.value)} />
+              </div>
+            )}
+          </div>
+          <div className="col-span-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-xs leading-relaxed text-blue-900">
+            {abgabe
+              ? 'Steht das Kassenzeichen im Verwendungszweck, ordnet der Import die Zahlung ohne Rückfrage diesem Eintrag zu.'
+              : 'Steht die Kundennummer im Verwendungszweck, ordnet der Import die Zahlung ohne Rückfrage diesem Vertrag zu.'}
+            {' '}Verglichen wird ohne Leerzeichen, Punkte und Bindestriche, ab sechs Zeichen und nur, wenn kein
+            anderer Vertrag dieselbe Nummer hat. Beim Eintragen werden schon gebuchte Zahlungen nachträglich zugeordnet.
+          </div>
+          {bezugArt && (
+            <div className="col-span-2 grid grid-cols-2 gap-3">
+              <div>
+                <label className="label">Gehört zu</label>
+                {bezugArt === 'wahl' ? (
+                  <select className="input" value={bezugWert} onChange={e => setBezug(e.target.value)}>
+                    <option value="">– nichts –</option>
+                    {(fahrzeuge || []).length > 0 && (
+                      <optgroup label="Fahrzeug">
+                        {fahrzeuge.map(x => <option key={`f${x.id}`} value={`f:${x.id}`}>{x.name}</option>)}
+                      </optgroup>
+                    )}
+                    {(gebaeude || []).length > 0 && (
+                      <optgroup label="Gebäude">
+                        {gebaeude.map(x => <option key={`g${x.id}`} value={`g:${x.id}`}>{x.name}</option>)}
+                      </optgroup>
+                    )}
+                  </select>
+                ) : bezugArt === 'fahrzeug' ? (
+                  <select className="input" value={f.fahrzeug_id || ''} onChange={e => set('fahrzeug_id', e.target.value)}>
+                    <option value="">– keinem Fahrzeug –</option>
+                    {(fahrzeuge || []).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+                  </select>
+                ) : (
+                  <select className="input" value={f.gebaeude_id || ''} onChange={e => set('gebaeude_id', e.target.value)}>
+                    <option value="">– keinem Gebäude –</option>
+                    {(gebaeude || []).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+                  </select>
+                )}
+                <p className="text-xs text-gray-500 mt-1">
+                  Der Vertrag bleibt hier; Fahrzeug bzw. Gebäude zeigt ihn mit an.
+                </p>
+              </div>
+              {(fz || geb) && (
+                <div className="rounded-md border bg-gray-50 p-3 text-xs text-gray-700">
+                  <p className="font-semibold text-gray-800 mb-1">Aus {fz ? 'dem Fahrzeug' : 'dem Gebäude'} (nur Anzeige)</p>
+                  {fz ? (
+                    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+                      <dt className="text-gray-500">Kennzeichen</dt><dd>{fz.kennzeichen || '–'}</dd>
+                      <dt className="text-gray-500">Fahrgestellnummer</dt><dd className="font-mono">{fz.fahrgestellnummer || '–'}</dd>
+                      <dt className="text-gray-500">Erstzulassung</dt><dd>{fz.erstzulassung ? fmtDatum(fz.erstzulassung) : '–'}</dd>
+                    </dl>
+                  ) : (
+                    <p>{[geb.strasse, [geb.plz, geb.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ') || 'keine Anschrift hinterlegt'}</p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
+      {felder.length > 0 && (
+        <div>
+          <p className="font-semibold text-gray-800 mb-2 text-sm">Angaben zur Art · {art.label}</p>
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+            {felder.map(feld => (
+              <div key={feld.key}>
+                <label className="label">{feld.label}{feld.einheit ? ` (${feld.einheit})` : ''}</label>
+                {feld.typ === 'auswahl' ? (
+                  <select className="input" value={f.zusatz[feld.key] || ''} onChange={e => setZusatz(feld.key, e.target.value)}>
+                    <option value="">–</option>
+                    {feld.optionen.map(o => <option key={o} value={o}>{o}</option>)}
+                  </select>
+                ) : (
+                  <input className="input"
+                         type={feld.typ === 'datum' ? 'date' : feld.typ === 'text' ? 'text' : 'number'}
+                         step={feld.typ === 'betrag' || feld.typ === 'zahl' ? 'any' : undefined}
+                         value={f.zusatz[feld.key] ?? ''}
+                         onChange={e => setZusatz(feld.key, e.target.value)} />
+                )}
+                {feld.key === 'preisgarantie_bis' && (
+                  <p className="text-xs text-gray-500 mt-1">Das Dashboard erinnert vorher, wie an die Kündigungsfrist.</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {abgabe ? (
+        <div>
+          <p className="font-semibold text-gray-800 mb-2 text-sm">Bescheid</p>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label">Bescheid vom</label>
+              <input className="input" type="date" value={f.bescheid_vom || ''} onChange={e => set('bescheid_vom', e.target.value)} />
+            </div>
+            <div>
+              <label className="label">{feldname(f.art, 'beginn')}</label>
+              <input className="input" type="date" value={f.beginn || ''} onChange={e => set('beginn', e.target.value)} />
+            </div>
+          </div>
+          <p className="text-xs text-gray-500 mt-1">
+            Kommt ein neuer Bescheid, hier Datum und „gilt ab“ ändern, die Rate an der Vorlage anpassen und den
+            Bescheid als Dokument ablegen – kein neuer Eintrag, damit die Zahlungen der Vorjahre beisammenbleiben.
+          </p>
+        </div>
+      ) : (
       <div>
-        <p className="font-semibold text-gray-800 mb-2 text-sm">Laufzeit und Frist</p>
+        <p className="font-semibold text-gray-800 mb-2 text-sm">{mitFrist ? 'Laufzeit und Frist' : 'Laufzeit'}</p>
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label">Beginn</label>
@@ -206,8 +404,9 @@ function VertragForm({ initial, kategorien, konten, empfaenger, fahrzeuge, onSav
           <div>
             <label className="label">Laufzeit bis</label>
             <input className="input" type="date" value={f.laufzeit_bis || ''} onChange={e => set('laufzeit_bis', e.target.value)} />
-            <p className="text-xs text-gray-500 mt-1">Leer lassen heißt: unbefristet, jederzeit mit Frist kündbar.</p>
+            {mitFrist && <p className="text-xs text-gray-500 mt-1">Leer lassen heißt: unbefristet, jederzeit mit Frist kündbar.</p>}
           </div>
+          {mitFrist && (<>
           <div>
             <label className="label">Kündigungsfrist</label>
             <div className="flex gap-2">
@@ -226,6 +425,7 @@ function VertragForm({ initial, kategorien, konten, empfaenger, fahrzeuge, onSav
             <input className="input" type="number" min="0" placeholder="leer = gar nicht"
                    value={f.verlaengerung_monate ?? ''} onChange={e => set('verlaengerung_monate', e.target.value)} />
           </div>
+          </>)}
         </div>
 
         {vorschau && (
@@ -248,6 +448,7 @@ function VertragForm({ initial, kategorien, konten, empfaenger, fahrzeuge, onSav
           </div>
         )}
       </div>
+      )}
 
       <div>
         <p className="font-semibold text-gray-800 mb-2 text-sm">Zahlungen erkennen</p>
@@ -319,7 +520,7 @@ function KuendigungForm({ vertrag, onSave, onCancel }) {
 }
 
 // ── Detailansicht ───────────────────────────────────────────────────────────
-function Detail({ vertrag, raten, kategorien, konten, empfaenger, fahrzeuge, onZurueck, onAendern, onNeuLaden }) {
+function Detail({ vertrag, raten, kategorien, konten, empfaenger, fahrzeuge, gebaeude, onZurueck, onAendern, onNeuLaden }) {
   const { zeige, ansicht } = useDokumentAnsicht()
   const { confirm, dialog } = useConfirm()
   const [zahlungen, setZahlungen] = useState([])
@@ -328,8 +529,15 @@ function Detail({ vertrag, raten, kategorien, konten, empfaenger, fahrzeuge, onZ
   const [kuendigen, setKuendigen] = useState(false)
   const [freieRaten, setFreieRaten] = useState([])
   const [rateWaehlen, setRateWaehlen] = useState(false)
+  const [bescheid, setBescheid] = useState(null)   // { bescheid_vom, beginn } beim Eintragen
 
   const termin = terminAnsicht(vertrag)
+  const abgabe = vertrag.art === 'abgabe'
+  const art = vertragsart(vertrag.art)
+  const angaben = sichtbareFelder(vertrag.art, vertrag.zusatz)
+    .map(feld => [feld, zusatzText(feld, (vertrag.zusatz || {})[feld.key])])
+    .filter(([, text]) => text)
+  const preisgarantie = (vertrag.zusatz || {}).preisgarantie_bis
 
   const ladeAnhaenge = useCallback(() => {
     vertraegeApi.zahlungen(vertrag.id).then(r => setZahlungen(r.data))
@@ -387,11 +595,14 @@ function Detail({ vertrag, raten, kategorien, konten, empfaenger, fahrzeuge, onZ
               konto_id: vertrag.konto_id ?? '',
               empfaenger_id: vertrag.empfaenger_id ?? '',
               fahrzeug_id: vertrag.fahrzeug_id ?? '',
+              gebaeude_id: vertrag.gebaeude_id ?? '',
+              zusatz: vertrag.zusatz || {},
             }}
             kategorien={kategorien}
             konten={konten}
             empfaenger={empfaenger}
             fahrzeuge={fahrzeuge}
+            gebaeude={gebaeude}
             onSave={async data => { await onAendern(vertrag.id, data); setBearbeiten(false) }}
             onCancel={() => setBearbeiten(false)}
           />
@@ -406,6 +617,7 @@ function Detail({ vertrag, raten, kategorien, konten, empfaenger, fahrzeuge, onZ
         <button className="text-sm text-blue-600 hover:underline" onClick={onZurueck}>‹ Alle Verträge</button>
         <div className="flex flex-wrap items-baseline gap-3 mt-1">
           <h1 className="text-xl font-bold text-gray-900">{vertrag.name}</h1>
+          <ArtBadge art={vertrag.art} zusatz={vertrag.zusatz} />
           <span className={`text-xs px-2 py-0.5 rounded font-medium ${
             vertrag.status === 'gekuendigt' ? 'bg-gray-100 text-gray-600' : 'bg-green-100 text-green-700'
           }`}>{vertrag.status === 'gekuendigt' ? 'gekündigt' : 'laufend'}</span>
@@ -415,7 +627,55 @@ function Detail({ vertrag, raten, kategorien, konten, empfaenger, fahrzeuge, onZ
         </div>
       </div>
 
+      {abgabe && (
+        <div className="rounded-lg border bg-gray-50 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-gray-600">Bescheid vom</p>
+              <p className="text-2xl font-bold tabular-nums text-gray-900">
+                {vertrag.bescheid_vom ? fmtDatum(vertrag.bescheid_vom) : '–'}
+              </p>
+              <p className="text-xs text-gray-600 mt-0.5">
+                {vertrag.beginn ? `gilt ab ${fmtDatum(vertrag.beginn)}` : 'kein „gilt ab“ eingetragen'}
+              </p>
+            </div>
+            <p className="flex-1 min-w-[280px] text-xs leading-relaxed text-gray-600">
+              Eine öffentliche Abgabe wird nicht gekündigt; sie ändert sich per Bescheid. Kommt ein neuer, hier
+              Datum eintragen, die Rate an der Vorlage anpassen und den Bescheid unten als Dokument ablegen.
+            </p>
+            {!bescheid && (
+              <button className="btn btn-secondary btn-sm"
+                      onClick={() => setBescheid({ bescheid_vom: new Date().toISOString().slice(0, 10), beginn: vertrag.beginn || '' })}>
+                Neuen Bescheid eintragen
+              </button>
+            )}
+          </div>
+          {bescheid && (
+            <form className="mt-3 border-t pt-3 flex flex-wrap items-end gap-3"
+                  onSubmit={async e => {
+                    e.preventDefault()
+                    await onAendern(vertrag.id, { bescheid_vom: bescheid.bescheid_vom || null, beginn: bescheid.beginn || null })
+                    setBescheid(null)
+                  }}>
+              <div>
+                <label className="label">Bescheid vom</label>
+                <input className="input" type="date" required value={bescheid.bescheid_vom}
+                       onChange={e => setBescheid(b => ({ ...b, bescheid_vom: e.target.value }))} />
+              </div>
+              <div>
+                <label className="label">gilt ab</label>
+                <input className="input" type="date" value={bescheid.beginn}
+                       onChange={e => setBescheid(b => ({ ...b, beginn: e.target.value }))} />
+              </div>
+              <button type="submit" className="btn btn-primary btn-sm">Eintragen</button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBescheid(null)}>Abbrechen</button>
+            </form>
+          )}
+        </div>
+      )}
+
       {/* Frist-Kopf: die einzige Zahl, deren Versäumnis Geld kostet. */}
+      {!abgabe && (
       <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -423,6 +683,13 @@ function Detail({ vertrag, raten, kategorien, konten, empfaenger, fahrzeuge, onZ
             <p className="text-2xl font-bold tabular-nums text-amber-900">{termin.text}</p>
             <p className="text-xs text-amber-800 mt-0.5">{termin.zusatz}</p>
           </div>
+          {preisgarantie && (
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-amber-800">Preisgarantie bis</p>
+              <p className="text-2xl font-bold tabular-nums text-amber-900">{fmtDatum(preisgarantie)}</p>
+              <p className="text-xs text-amber-800 mt-0.5">danach darf der Anbieter erhöhen</p>
+            </div>
+          )}
           <div className="flex-1 min-w-[320px]">
             <p className="text-xs font-semibold text-amber-800 mb-1">So kommt das Datum zustande</p>
             <p className="text-xs leading-relaxed text-amber-800">
@@ -457,6 +724,7 @@ function Detail({ vertrag, raten, kategorien, konten, empfaenger, fahrzeuge, onZ
           </div>
         )}
       </div>
+      )}
 
       <div className="card p-4">
         <div className="flex items-center justify-between gap-3 mb-3">
@@ -467,17 +735,21 @@ function Detail({ vertrag, raten, kategorien, konten, empfaenger, fahrzeuge, onZ
         </div>
         <dl className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
           {[
-            ['Vertragsnummer', vertrag.vertragsnummer],
-            ['Kundennummer', vertrag.kundennummer],
-            ['Beginn', vertrag.beginn ? fmtDatum(vertrag.beginn) : null],
-            ['Laufzeit bis', vertrag.laufzeit_bis ? fmtDatum(vertrag.laufzeit_bis) : 'unbefristet'],
-            ['Kündigungsfrist', fristText(vertrag.kuendigungsfrist, vertrag.kuendigungsfrist_einheit)],
-            ['Verlängert um', vertrag.verlaengerung_monate
+            [feldname(vertrag.art, 'anbieter'), vertrag.anbieter],
+            [feldname(vertrag.art, 'vertragsnummer'), vertrag.vertragsnummer],
+            !abgabe && ['Kundennummer', vertrag.kundennummer],
+            [feldname(vertrag.art, 'beginn'), vertrag.beginn ? fmtDatum(vertrag.beginn) : null],
+            abgabe && ['Bescheid vom', vertrag.bescheid_vom ? fmtDatum(vertrag.bescheid_vom) : null],
+            !abgabe && ['Laufzeit bis', vertrag.laufzeit_bis ? fmtDatum(vertrag.laufzeit_bis) : 'unbefristet'],
+            !abgabe && vertrag.art !== 'kredit'
+              && ['Kündigungsfrist', fristText(vertrag.kuendigungsfrist, vertrag.kuendigungsfrist_einheit)],
+            !abgabe && vertrag.art !== 'kredit' && ['Verlängert um', vertrag.verlaengerung_monate
               ? fristText(vertrag.verlaengerung_monate, 'monate') : 'gar nicht'],
             ['Kategorie', vertrag.kategorie_name],
             ['Konto', vertrag.konto_name],
-            ['Fahrzeug', vertrag.fahrzeug_name],
-          ].map(([k, v]) => (
+            (art.bezug || vertrag.fahrzeug_id || vertrag.gebaeude_id)
+              && ['Gehört zu', bezugText(vertrag, fahrzeuge, gebaeude)],
+          ].filter(Boolean).map(([k, v]) => (
             <div key={k}>
               <dt className="text-xs text-gray-500">{k}</dt>
               <dd className="font-medium">{v || '–'}</dd>
@@ -491,6 +763,19 @@ function Detail({ vertrag, raten, kategorien, konten, empfaenger, fahrzeuge, onZ
             <dt className="text-xs text-gray-500">Empfänger</dt>
             <dd className="font-medium">{vertrag.empfaenger_name || '–'}</dd>
           </div>
+          {angaben.length > 0 && (
+            <div className="col-span-2 md:col-span-4 border-t pt-3">
+              <p className="text-xs font-semibold text-gray-700 mb-2">Angaben zur Art · {art.label}</p>
+              <dl className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                {angaben.map(([feld, text]) => (
+                  <div key={feld.key}>
+                    <dt className="text-xs text-gray-500">{feld.label}</dt>
+                    <dd className="font-medium">{text}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
           {vertrag.notiz && (
             <div className="col-span-2 md:col-span-4">
               <dt className="text-xs text-gray-500">Notiz</dt>
@@ -582,7 +867,8 @@ function Detail({ vertrag, raten, kategorien, konten, empfaenger, fahrzeuge, onZ
         </div>
         {zahlungen.length === 0 ? (
           <p className="px-4 pb-4 text-sm text-gray-500">
-            Noch keine Zahlung zugeordnet. Über die Mandatsreferenz geschieht das beim Import von selbst.
+            Noch keine Zahlung zugeordnet. Über die Mandatsreferenz und {abgabe ? 'das Kassenzeichen' : 'die Kundennummer'}
+            {' '}geschieht das beim Import von selbst.
           </p>
         ) : (
           <table className="tabelle-mobil min-w-full text-sm">
@@ -602,10 +888,9 @@ function Detail({ vertrag, raten, kategorien, konten, empfaenger, fahrzeuge, onZ
                   <td className="px-4 py-2 text-right font-mono">{fmt(z.betrag)}</td>
                   <td className="px-4 py-2">
                     <span className={`text-xs px-2 py-0.5 rounded font-medium ${
-                      z.herkunft === 'mandatsreferenz' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-600'
+                      HERKUNFT_SICHER.has(z.herkunft) ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-600'
                     }`}>
-                      {z.herkunft === 'mandatsreferenz' ? 'Mandatsreferenz'
-                        : z.herkunft === 'vorlage' ? 'Vorlage' : 'manuell'}
+                      {HERKUNFT_LABEL[z.herkunft] || 'manuell'}
                     </span>
                   </td>
                 </tr>
@@ -789,6 +1074,8 @@ function Zuordnung({ konten, onFertig, onNeuLaden }) {
                           k.anbieter,
                           k.rate != null ? `${fmt(k.rate)} ${RHYTHMUS_LABEL[k.rhythmus] || ''}` : null,
                           k.grund === 'mandatsreferenz' ? 'Mandatsreferenz stimmt'
+                            : k.grund === 'kundennummer' ? 'Kundennummer im Verwendungszweck'
+                            : k.grund === 'kassenzeichen' ? 'Kassenzeichen im Verwendungszweck'
                             : k.grund === 'empfaenger' ? 'Empfänger stimmt' : 'Betrag und Konto stimmen',
                           k.gelernte_referenz ? 'Referenz bereits gelernt' : 'noch keine Referenz gelernt',
                         ].filter(Boolean).join(' · ')}
@@ -864,11 +1151,23 @@ export default function Vertraege() {
   const [konten, setKonten] = useState([])
   const [empfaenger, setEmpfaenger] = useState([])
   const [fahrzeuge, setFahrzeuge] = useState([])
+  const [gebaeude, setGebaeude] = useState([])
   const [filter, setFilter] = useState('laufend')
-  const [neu, setNeu] = useState(false)
-  const [detailId, setDetailId] = useState(null)
-  const [ansicht, setAnsicht] = useState('liste')   // liste | detail | zuordnung
+  const [artFilter, setArtFilter] = useState('')
+  const [params, setParams] = useSearchParams()
+  // Aus dem Gebäude-Reiter: ?neu=1&gebaeude=3 legt einen Vertrag für dieses
+  // Gebäude an, ?id=7 öffnet einen. Danach wird die Adresse wieder leer.
+  const [neu, setNeu] = useState(params.get('neu') === '1')
+  const [neuVorgabe] = useState(() => (params.get('gebaeude')
+    ? { gebaeude_id: params.get('gebaeude'), art: 'energie' } : null))
+  const [detailId, setDetailId] = useState(params.get('id') ? Number(params.get('id')) : null)
+  const [ansicht, setAnsicht] = useState(params.get('id') ? 'detail' : 'liste')   // liste | detail | zuordnung
   const [offenAnzahl, setOffenAnzahl] = useState(0)
+  const [meldung, setMeldung] = useState('')
+
+  useEffect(() => {
+    if (params.toString()) setParams({}, { replace: true })
+  }, [params, setParams])
 
   const load = useCallback(async () => {
     const [v, wb] = await Promise.all([vertraegeApi.list(), wiederkehrendApi.list(false)])
@@ -882,12 +1181,15 @@ export default function Vertraege() {
     kontenApi.list().then(r => setKonten(r.data))
     empfaengerApi.list().then(r => setEmpfaenger(r.data))
     fahrzeugeApi.list().then(r => setFahrzeuge(r.data)).catch(() => {})
+    gebaeudeApi.list().then(r => setGebaeude(r.data)).catch(() => {})
     vertraegeApi.offeneZuordnungen().then(r => setOffenAnzahl(r.data.length)).catch(() => {})
   }, [load])
 
   const sichtbar = useMemo(
-    () => liste.filter(v => filter === 'alle' || (filter === 'gekuendigt' ? v.gekuendigt_am : !v.gekuendigt_am)),
-    [liste, filter],
+    () => liste
+      .filter(v => filter === 'alle' || (filter === 'gekuendigt' ? v.gekuendigt_am : !v.gekuendigt_am))
+      .filter(v => !artFilter || v.art === artFilter),
+    [liste, filter, artFilter],
   )
 
   const summe = useMemo(() => {
@@ -897,11 +1199,25 @@ export default function Vertraege() {
       gekuendigt: liste.length - laufend.length,
       jahr: laufend.reduce((s, v) => s + (v.soll_jahr || 0), 0),
       fristen: laufend.filter(v => v.tage_bis_kuendigung != null && v.tage_bis_kuendigung <= 60).length,
+      garantien: laufend.filter(v => {
+        const bis = (v.zusatz || {}).preisgarantie_bis
+        if (!bis) return false
+        const tage = (new Date(`${bis}T00:00:00`) - new Date()) / 86400000
+        return tage >= -1 && tage <= 60
+      }),
     }
   }, [liste])
 
+  const zugeordnetMelden = r => {
+    const n = r?.data?.rueckwirkend_zugeordnet || 0
+    setMeldung(n
+      ? `${n === 1 ? 'Eine schon gebuchte Zahlung wurde' : `${n} schon gebuchte Zahlungen wurden`} über die Nummer zugeordnet.`
+      : '')
+  }
+
   const anlegen = async data => {
     const r = await vertraegeApi.create(data)
+    zugeordnetMelden(r)
     await load()
     setNeu(false)
     setDetailId(r.data.id)
@@ -909,7 +1225,7 @@ export default function Vertraege() {
   }
 
   const aendern = async (id, data) => {
-    await vertraegeApi.update(id, data)
+    zugeordnetMelden(await vertraegeApi.update(id, data))
     await load()
   }
 
@@ -941,6 +1257,9 @@ export default function Vertraege() {
   if (ansicht === 'detail' && detail) {
     return (
       <>
+        {meldung && (
+          <p className="mx-6 mt-4 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">{meldung}</p>
+        )}
         <Detail
           vertrag={detail}
           raten={raten.filter(r => r.vertrag_id === detail.id)}
@@ -948,7 +1267,8 @@ export default function Vertraege() {
           konten={konten}
           empfaenger={empfaenger}
           fahrzeuge={fahrzeuge}
-          onZurueck={() => setAnsicht('liste')}
+          gebaeude={gebaeude}
+          onZurueck={() => { setAnsicht('liste'); setMeldung('') }}
           onAendern={aendern}
           onNeuLaden={load}
         />
@@ -991,12 +1311,26 @@ export default function Vertraege() {
         </div>
       )}
 
+      {summe.garantien.length > 0 && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 mb-4">
+          <p className="text-sm font-semibold text-amber-900">
+            {summe.garantien.length === 1
+              ? `Bei „${summe.garantien[0].name}“ endet die Preisgarantie am ${fmtDatum(summe.garantien[0].zusatz.preisgarantie_bis)}.`
+              : `Bei ${summe.garantien.length} Verträgen endet die Preisgarantie in den nächsten 60 Tagen.`}
+          </p>
+          <p className="text-xs leading-relaxed text-amber-800 mt-0.5">
+            Danach darf der Anbieter den Preis erhöhen – ein guter Zeitpunkt, den Tarif zu vergleichen.
+          </p>
+        </div>
+      )}
+
       {neu && (
         <div className="card p-4 mb-4 max-w-4xl">
           <h2 className="font-semibold text-gray-800 mb-3">Neuer Vertrag</h2>
           <p className="text-xs text-gray-500 mb-3">Die Rate kommt danach, als wiederkehrende Buchung.</p>
           <VertragForm
-            kategorien={kategorien} konten={konten} empfaenger={empfaenger} fahrzeuge={fahrzeuge}
+            initial={neuVorgabe}
+            kategorien={kategorien} konten={konten} empfaenger={empfaenger} fahrzeuge={fahrzeuge} gebaeude={gebaeude}
             onSave={anlegen} onCancel={() => setNeu(false)}
           />
         </div>
@@ -1013,6 +1347,10 @@ export default function Vertraege() {
             </button>
           ))}
         </div>
+        <select className="input w-auto" aria-label="Art" value={artFilter} onChange={e => setArtFilter(e.target.value)}>
+          <option value="">Alle Arten</option>
+          {VERTRAGSARTEN.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}
+        </select>
         <span className="text-xs text-gray-500">{sichtbar.length === 1 ? '1 Vertrag' : `${sichtbar.length} Verträge`}</span>
       </div>
 
@@ -1028,10 +1366,11 @@ export default function Vertraege() {
             <thead className="bg-gray-50 text-gray-500 text-xs uppercase">
               <tr>
                 <th className="px-4 py-2 text-left">Vertrag</th>
-                <th className="px-4 py-2 text-left">Kategorie</th>
+                <th className="px-4 py-2 text-left">Art</th>
+                <th className="px-4 py-2 text-left">Gehört zu</th>
                 <th className="px-4 py-2 text-right">Soll / Jahr</th>
                 <th className="px-4 py-2 text-right">Ist 12 Mon.</th>
-                <th className="px-4 py-2 text-left">Kündigen bis</th>
+                <th className="px-4 py-2 text-left">Termin</th>
                 <th className="px-4 py-2"></th>
               </tr>
             </thead>
@@ -1045,9 +1384,12 @@ export default function Vertraege() {
                               onClick={() => { setDetailId(v.id); setAnsicht('detail') }}>
                         {v.name}
                       </button>
-                      <div className="text-xs text-gray-500">{v.anbieter || '–'}</div>
+                      <div className="text-xs text-gray-500">
+                        {[v.anbieter, v.kategorie_name].filter(Boolean).join(' · ') || '–'}
+                      </div>
                     </td>
-                    <td className="px-4 py-2 text-gray-600">{v.kategorie_name || '–'}</td>
+                    <td className="px-4 py-2"><ArtBadge art={v.art} zusatz={v.zusatz} /></td>
+                    <td className="px-4 py-2 text-gray-600">{bezugText(v, fahrzeuge, gebaeude) || '–'}</td>
                     <td className="px-4 py-2 text-right tabular-nums text-gray-700">
                       {v.raten_anzahl === 0 ? '–' : fmt(Math.abs(v.soll_jahr))}
                       <div className="text-xs text-gray-500">

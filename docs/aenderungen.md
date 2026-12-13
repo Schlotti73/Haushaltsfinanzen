@@ -2,7 +2,7 @@
 
 Je Version ein Abschnitt. Dieser Text ist die Release-Beschreibung: `gh release
 create --notes-file` lädt ihn hoch, und die Anwendung zeigt ihn unter
-*Einstellungen → Programm-Update* an, sobald die Version verfügbar ist.
+*Einstellungen › Allgemein › Programm-Update* an, sobald die Version verfügbar ist.
 
 Er steht hier im Baum und nicht von Hand getippt im Release, weil sonst genau
 der eine öffentliche Text des Projekts nie durch die Prüfung auf Personenbezug
@@ -17,6 +17,70 @@ findet das Skript den Abschnitt nicht.
 
 Versionen bis v0.6.1 stehen als Releases im archivierten
 [Paket-Repository](https://github.com/Schlotti73/Haushaltsfinanz-Releases/releases).
+
+## v0.10.0 — 2026-12-13
+
+**Neu: Amazon-Bestellungen.** Auf dem Kontoauszug steht bei Amazon nur eine
+Bestellnummer. Der neue Bereich *Amazon-Bestellungen* holt die Artikel aus
+„Meine Bestellungen“ – per Lesezeichen, das die Bestellseite in die
+Zwischenablage kopiert, oder per Screenshot mit Texterkennung – und hängt sie
+über die Bestellnummer an die Abbuchung. Die Artikel erscheinen als eigene
+Zeile unter der Buchung und werden in der Buchungssuche gefunden; die Notiz
+bleibt unverändert. Teillieferungen und Rückerstattungen landen bei derselben
+Bestellung, noch nicht abgebuchte Bestellungen ordnet der nächste
+Kontoauszug-Import zu. Das Update liest die Bestellnummer aus allen schon
+importierten Buchungen der Girokonten nach; Spar-, Darlehens- und Depotkonten
+bleiben außen vor.
+
+**Amazon-Teillieferungen: Artikel je Abbuchung.** Bucht Amazon eine Bestellung
+in Teilen ab, trägt jede Abbuchung das Kennzeichen „Teil 1/2“. Welche Artikel
+in welchem Teil stecken, legt man in der aufgeklappten Bestellung per Klick
+fest; ohne Festlegung zeigt ein Teil die noch nicht zugewiesenen Artikel.
+Erneutes Einlesen ergänzt Artikel nur und entfernt keinen, damit ein
+abgeschnittener Screenshot nichts verliert. Bestellungen, die über ein Konto
+außerhalb der App oder per Gutschein bezahlt wurden, lassen sich als „anders
+bezahlt“ markieren und warten dann nicht mehr auf eine Abbuchung.
+
+**Kontoauszug-Import: vertippte Beträge werden erkannt.** Eine von Hand
+erfasste Buchung, deren Betrag um bis zu 1 € neben der Bankzeile liegt
+(gleicher Empfänger, höchstens 3 Tage daneben), wird jetzt als Treffer mit dem
+Hinweis „Betrag weicht ab“ vorgeschlagen und bekommt beim Import den
+Bankbetrag. Bisher legte der Import die Zahlung in diesem Fall ein zweites Mal
+an. Schon so entstandene Doppel bleiben stehen und sind von Hand zu löschen.
+
+**Einstellungen in fünf Reitern.** Statt zwölf Karten untereinander zeigt die
+Seite jetzt immer nur einen Bereich: *Allgemein* (Über diese Anwendung,
+Programm-Update, Darstellung, Module), *Sicherheit* (Zwei-Faktor-Anmeldung),
+*Dashboard* (Erinnerungen), *Import* (Abgleich, Muster, Regeln) und *Daten*
+(Datenbanken, Backup). Auf dem Handy wird der Bereich aus einer Liste gewählt.
+Der Reiter steht in der Adresse, etwa `/einstellungen/import`. Liegt ein Update
+bereit, trägt „Allgemein" einen blauen Punkt.
+
+**Verträge nach Art.** Jeder Vertrag hat jetzt eine Art – Versicherung,
+Energie, Telekommunikation, Abo/Mitgliedschaft, Kredit/Leasing, Miete/Pacht,
+Öffentliche Abgabe oder Sonstiges – und je Art eigene Angaben: Sparte und
+SF-Klassen, Zählernummer, Arbeits- und Grundpreis, Kaltmiete und Kaution,
+Hebesatz und Messbetrag. Bestehende Verträge stehen auf „Sonstiges“, bis du
+sie umstellst. Liste und Kopf zeigen die Art, die Liste lässt sich danach
+filtern.
+
+**Öffentliche Abgaben.** Grundsteuer, Abfall oder Rundfunkbeitrag haben statt
+Laufzeit und Kündigungsfrist einen Bescheid („Bescheid vom“, „gilt ab“), die
+Vertragsnummer heißt Kassenzeichen. Ein neuer Bescheid wird am selben Eintrag
+eingetragen, damit die Zahlungen der Vorjahre beisammenbleiben.
+
+**Zuordnung über Kundennummer und Kassenzeichen.** Steht die Kundennummer eines
+Vertrags – bei Abgaben das Kassenzeichen – im Verwendungszweck, ordnet der
+Import die Zahlung ohne Rückfrage zu, sofern nur ein Vertrag die Nummer hat.
+Das trennt mehrere Verträge beim selben Versorger und erfasst auch Gutschriften
+ohne Lastschrift. Beim Eintragen der Nummer werden schon gebuchte Zahlungen
+nachträglich zugeordnet, und neu importierte Zahlungen bekommen die Kategorie
+des Vertrags.
+
+**Verträge am Gebäude, Preisgarantie.** Ein Vertrag gehört zu einem Fahrzeug
+oder einem Gebäude; das Gebäude hat dafür einen neuen Reiter „Verträge“. Endet
+bei einem Energievertrag die Preisgarantie, erinnert das Dashboard daran –
+mit Vorlauf und Schalter der Kündigungs-Erinnerung.
 
 ## v0.9.1 — 2026-12-12
 

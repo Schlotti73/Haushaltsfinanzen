@@ -691,6 +691,7 @@ function BuchungKarte({ b, katName, kontoName, ausgewaehlt, mehrfachModus, onTog
             <span> · {kontoName ?? '–'}</span>
           </div>
           {b.notiz && <div className="mt-0.5 text-xs text-gray-400 truncate">{b.notiz}</div>}
+          <AmazonArtikel b={b} />
           <div className="mt-1.5 flex items-center justify-between gap-2">
             <StatusBadges b={b} {...rest} />
             <div className="flex shrink-0 items-center">
@@ -699,6 +700,33 @@ function BuchungKarte({ b, katName, kontoName, ausgewaehlt, mehrfachModus, onTog
           </div>
         </div>
       </div>
+    </div>
+  )
+}
+
+// Artikel der Amazon-Bestellung (über die Bestellnummer, nicht aus der Notiz).
+function AmazonArtikel({ b }) {
+  const teil = b.amazon_teil
+  if (!b.amazon_artikel?.length && !teil) return null
+  const text = b.amazon_artikel.join(' · ')
+  const summe = teil?.summe != null
+    ? ` über ${new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(teil.summe)}` : ''
+  const teilTitel = teil
+    ? `Teil ${teil.teil} von ${teil.von} der Bestellung${summe}`
+      + (teil.zugewiesen ? '' : ' – Artikel noch nicht zugewiesen, es stehen alle offenen Artikel der Bestellung da')
+    : ''
+  return (
+    <div className="mt-0.5 flex min-w-0 items-start gap-1 text-xs text-gray-600"
+      title={[text, teilTitel, `Bestellung ${b.bestellnummer}`].filter(Boolean).join('\n')}>
+      <svg className="mt-px h-3.5 w-3.5 shrink-0 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8" />
+      </svg>
+      {teil && (
+        <span className={`shrink-0 rounded px-1 ${teil.zugewiesen ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-800'}`}>
+          Teil {teil.teil}/{teil.von}
+        </span>
+      )}
+      <span className="truncate">{text || 'keine Artikel zugewiesen'}</span>
     </div>
   )
 }
@@ -1188,9 +1216,12 @@ export default function Buchungen() {
                     </td>
                   )}
                   <td className="px-3 py-2 text-gray-500 tabular-nums whitespace-nowrap">{fmtDatum(b.datum)}</td>
-                  <td className="px-3 py-2 max-w-[200px] truncate">
-                    {b.empfaenger ?? <span className="text-gray-400">–</span>}
-                    {b.notiz && <span className="ml-1 text-gray-400 text-xs">· {b.notiz}</span>}
+                  <td className="px-3 py-2 max-w-[260px]">
+                    <div className="truncate">
+                      {b.empfaenger ?? <span className="text-gray-400">–</span>}
+                      {b.notiz && <span className="ml-1 text-gray-400 text-xs">· {b.notiz}</span>}
+                    </div>
+                    <AmazonArtikel b={b} />
                   </td>
                   <td className="px-3 py-2 text-gray-500">{kat?.name ?? '–'}</td>
                   <td className="px-3 py-2 text-gray-500">{konto?.name ?? '–'}</td>

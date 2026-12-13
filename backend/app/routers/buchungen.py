@@ -15,8 +15,8 @@ from sqlalchemy.orm import Session, selectinload
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import (
-    Buchung, BuchungPosition, Geschaeft, HaushaltsbuchEintrag, ImportRegel,
-    Kategorie, Konto,
+    AmazonArtikel, AmazonBestellung, Buchung, BuchungPosition, Geschaeft,
+    HaushaltsbuchEintrag, ImportRegel, Kategorie, Konto,
 )
 from app.schemas import (
     BuchungBulkUpdate, BuchungCreate, BuchungFilter, BuchungListOut, BuchungOut,
@@ -33,7 +33,8 @@ def _load_buchung(db: Session, buchung_id: int) -> Buchung:
     b = (
         db.query(Buchung)
         .options(selectinload(Buchung.positionen), selectinload(Buchung.haushaltsbuch_eintrag),
-                 selectinload(Buchung.kontoauszug), selectinload(Buchung.gegenbuchung))
+                 selectinload(Buchung.kontoauszug), selectinload(Buchung.gegenbuchung),
+                 selectinload(Buchung.amazon_bestellung).selectinload(AmazonBestellung.buchungen))
         .filter(Buchung.id == buchung_id)
         .first()
     )
@@ -88,7 +89,19 @@ def _apply_common_filters(q, db, konto_id, kategorie_id, projekt_id, quelle, suc
         q = q.filter(Buchung.quelle == quelle)
     if suche:
         like = f"%{suche}%"
-        q = q.filter(or_(Buchung.empfaenger.ilike(like), Buchung.notiz.ilike(like)))
+        # Auch Amazon-Artikel und Bestellnummer: die Artikel stehen nicht in
+        # der Notiz, sondern an der eingelesenen Bestellung.
+        artikel_nr = (
+            select(AmazonBestellung.nr)
+            .join(AmazonArtikel, AmazonArtikel.bestellung_id == AmazonBestellung.id)
+            .where(or_(AmazonArtikel.titel.ilike(like), AmazonArtikel.kurzname.ilike(like)))
+        )
+        q = q.filter(or_(
+            Buchung.empfaenger.ilike(like),
+            Buchung.notiz.ilike(like),
+            Buchung.bestellnummer.ilike(like),
+            Buchung.bestellnummer.in_(artikel_nr),
+        ))
     return q
 
 
@@ -157,7 +170,8 @@ def list_buchungen(
     _=Depends(get_current_user),
 ):
     q = db.query(Buchung).options(selectinload(Buchung.positionen), selectinload(Buchung.haushaltsbuch_eintrag),
-                 selectinload(Buchung.kontoauszug), selectinload(Buchung.gegenbuchung))
+                 selectinload(Buchung.kontoauszug), selectinload(Buchung.gegenbuchung),
+                 selectinload(Buchung.amazon_bestellung).selectinload(AmazonBestellung.buchungen))
     q = _apply_common_filters(q, db, konto_id, kategorie_id, projekt_id, quelle, suche,
                               nur_diese_kategorie)
 

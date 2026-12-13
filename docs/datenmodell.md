@@ -35,6 +35,7 @@ kategorien ─< planung                     (Jahresbudget, vgl. "Planung Gehalt"
 | `wiederkehrende_buchungen` | Vorlagen für Daueraufträge/Abos → erzeugen geplante Buchungen |
 | `darlehen_raten` | Tilgungsplan je Darlehensprojekt |
 | `planung` | Jahresbudget je Kategorie (Soll/Ist-Vergleich) |
+| `amazon_bestellung`, `amazon_artikel` | Bestellungen aus „Meine Bestellungen“ bei Amazon mit ihren Artikeln. Verbunden mit `buchungen` über die Bestellnummer (`buchungen.bestellnummer`, aus dem Bankrohtext), nicht über einen Fremdschlüssel: n Buchungen ↔ 1 Bestellung |
 
 ## Wichtige Designentscheidungen
 

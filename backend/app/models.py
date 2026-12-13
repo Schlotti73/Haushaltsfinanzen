@@ -5,7 +5,7 @@ from typing import List, Optional
 
 from sqlalchemy import (
     Boolean, Column, Date, DateTime, Float, ForeignKey,
-    Integer, String, Text, UniqueConstraint, CheckConstraint,
+    Integer, JSON, String, Text, UniqueConstraint, CheckConstraint,
 )
 from sqlalchemy.orm import relationship, mapped_column, Mapped
 
@@ -214,6 +214,10 @@ class Vertrag(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String, nullable=False)
+    # Feste Liste (VERTRAGSARTEN in routers/vertraege.py): an der Art hängen
+    # Verhalten und Felder. "abgabe" hat keine Kündigung, sondern einen
+    # Bescheid, und `vertragsnummer` ist dort das Kassenzeichen.
+    art: Mapped[str] = mapped_column(String, nullable=False, default="sonstiges")
     anbieter: Mapped[Optional[str]] = mapped_column(String)
     vertragsnummer: Mapped[Optional[str]] = mapped_column(String)
     kundennummer: Mapped[Optional[str]] = mapped_column(String)
@@ -223,6 +227,9 @@ class Vertrag(Base):
     # Kostenstelle: Versicherung, Steuer und Leasing sind Verträge und bleiben
     # es — das Fahrzeug sagt nur, zu wem sie gehören.
     fahrzeug_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("fahrzeuge.id", ondelete="SET NULL"))
+    # Dasselbe für das Gebäude: Grundsteuer, Abfall, Strom, Wohngebäude-
+    # versicherung. Ein Vertrag gehört zu einem Fahrzeug *oder* einem Gebäude.
+    gebaeude_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("gebaeude.id", ondelete="SET NULL"))
     mandatsreferenz: Mapped[Optional[str]] = mapped_column(String)
     beginn: Mapped[Optional[str]] = mapped_column(String)
     # Leer heißt unbefristet und damit zum Ende der Frist kündbar.
@@ -234,6 +241,15 @@ class Vertrag(Base):
     # Gesetzt = gekündigt. `endet_am` ist der letzte Tag, an dem er noch läuft.
     gekuendigt_am: Mapped[Optional[str]] = mapped_column(String)
     endet_am: Mapped[Optional[str]] = mapped_column(String)
+    # Nur bei der Art "abgabe": Datum des gültigen Bescheids. `beginn` heißt
+    # dort "gilt ab". Ein neuer Bescheid ändert diesen Eintrag, statt einen
+    # neuen anzulegen - so bleiben die Zahlungen der Vorjahre beisammen.
+    bescheid_vom: Mapped[Optional[str]] = mapped_column(String)
+    # Angaben je Art (Sparte, SF-Klasse, Zählernummer, Preisgarantie …) als
+    # JSON. Welche Felder es je Art gibt, legt die Oberfläche fest
+    # (frontend/src/data/vertragsarten.js); ein neues Feld braucht so keine
+    # Migration. Gelesen wird hier nur "preisgarantie_bis" für die Erinnerung.
+    zusatz: Mapped[Optional[dict]] = mapped_column(JSON)
     notiz: Mapped[Optional[str]] = mapped_column(Text)
     aktiv: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     erstellt_von: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("benutzer.id", ondelete="SET NULL"))
@@ -243,6 +259,7 @@ class Vertrag(Base):
     konto: Mapped[Optional["Konto"]] = relationship("Konto")
     empfaenger_obj: Mapped[Optional["Empfaenger"]] = relationship("Empfaenger")
     fahrzeug: Mapped[Optional["Fahrzeug"]] = relationship("Fahrzeug", back_populates="vertraege")
+    gebaeude: Mapped[Optional["Gebaeude"]] = relationship("Gebaeude")
     raten: Mapped[List["WiederkehrendeBuchung"]] = relationship(
         "WiederkehrendeBuchung", back_populates="vertrag"
     )
@@ -578,6 +595,51 @@ class Buchung(Base):
     gegenbuchung: Mapped[Optional["Buchung"]] = relationship(
         "Buchung", remote_side=[id], foreign_keys=[gegenbuchung_id], viewonly=True
     )
+
+    # Amazon-Bestellnummer (302-1234567-1234567). Der Import zieht sie aus dem
+    # Bankrohtext, ein Abgleich von Hand setzt sie direkt. Bewusst kein
+    # Fremdschlüssel: die Bestellung darf erst später eingelesen werden, und
+    # eine Bestellung hat oft mehrere Abbuchungen (Teillieferungen, Gutschrift).
+    bestellnummer: Mapped[Optional[str]] = mapped_column(String, index=True)
+    amazon_bestellung: Mapped[Optional["AmazonBestellung"]] = relationship(
+        "AmazonBestellung",
+        primaryjoin="foreign(Buchung.bestellnummer) == AmazonBestellung.nr",
+        viewonly=True,
+        uselist=False,
+    )
+
+    @property
+    def amazon_artikel(self) -> list[str]:
+        """Kurznamen der Artikel, die zu dieser Buchung gehören.
+
+        Ohne Zuweisung alle Artikel der Bestellung. Sind Artikel einer
+        Teillieferung zugewiesen, zeigt jede Abbuchung ihre eigenen; die
+        übrigen Abbuchungen zeigen, was noch keiner zugewiesen ist.
+        """
+        best = self.amazon_bestellung if self.bestellnummer else None
+        if not best:
+            return []
+        eigene = [a for a in best.artikel if self.id in a.buchung_ids]
+        if not eigene:
+            eigene = [a for a in best.artikel if not a.buchung_ids]
+        return [a.kurzname or a.titel for a in eigene]
+
+    @property
+    def amazon_teil(self) -> Optional[dict]:
+        """Bei mehreren Abbuchungen einer Bestellung: welche davon diese ist."""
+        best = self.amazon_bestellung if self.bestellnummer else None
+        if not best or self.betrag >= 0:
+            return None
+        abbuchungen = sorted((b for b in best.buchungen if b.betrag < 0), key=lambda b: (b.datum, b.id))
+        if len(abbuchungen) < 2:
+            return None
+        ids = [b.id for b in abbuchungen]
+        return {
+            "teil": ids.index(self.id) + 1 if self.id in ids else None,
+            "von": len(ids),
+            "summe": best.summe,
+            "zugewiesen": any(self.id in a.buchung_ids for a in best.artikel),
+        }
 
     @property
     def hh_abgleich_status(self) -> Optional[str]:
@@ -1085,3 +1147,91 @@ class FahrzeugTerminErledigung(Base):
 
     termin: Mapped["FahrzeugTermin"] = relationship("FahrzeugTermin", back_populates="erledigungen")
     buchung: Mapped[Optional["Buchung"]] = relationship("Buchung")
+
+
+class AmazonBestellung(Base):
+    """Eine Bestellung aus „Meine Bestellungen“ bei Amazon.
+
+    Eingelesen über das Lesezeichen (Text der Seite) oder einen Screenshot.
+    Mit den Buchungen verbunden ist sie nur über die Bestellnummer
+    (`buchungen.bestellnummer`), nicht über einen Fremdschlüssel: eine
+    Bestellung hat null bis mehrere Abbuchungen, und welche davon schon
+    importiert sind, ändert sich mit jedem Kontoauszug.
+    """
+
+    __tablename__ = "amazon_bestellung"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    nr: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    datum: Mapped[Optional[str]] = mapped_column(String)
+    # Summe in Euro; None, wenn die Seite keine nennt (storniert) oder sie
+    # nicht in Euro ist (Audible-Guthaben) - dann steht der Text in summe_text.
+    summe: Mapped[Optional[float]] = mapped_column(Float)
+    summe_text: Mapped[Optional[str]] = mapped_column(String)
+    # Lieferstatus wie auf der Seite, mehrere durch " · " getrennt
+    status: Mapped[Optional[str]] = mapped_column(String)
+    quelle: Mapped[str] = mapped_column(String, nullable=False, default="lesezeichen")
+    # Von Hand gesetzt: bezahlt über ein Konto außerhalb der App oder mit
+    # Gutschein - es kommt keine Abbuchung, die Bestellung wartet nicht.
+    anders_bezahlt: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
+    eingelesen_am: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+    aktualisiert_am: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+
+    artikel: Mapped[List["AmazonArtikel"]] = relationship(
+        "AmazonArtikel",
+        back_populates="bestellung",
+        cascade="all, delete-orphan",
+        order_by="AmazonArtikel.position",
+        lazy="selectin",
+    )
+    # Alle Buchungen mit dieser Bestellnummer (Abbuchungen und Gutschriften)
+    buchungen: Mapped[List["Buchung"]] = relationship(
+        "Buchung",
+        primaryjoin="AmazonBestellung.nr == foreign(Buchung.bestellnummer)",
+        viewonly=True,
+    )
+
+
+class AmazonArtikel(Base):
+    """Ein Artikel einer Amazon-Bestellung: voller Titel und Kurzname.
+
+    Der Kurzname ist das, was an der Buchung erscheint. Er wird beim Einlesen
+    aus dem Titel gekürzt und lässt sich von Hand ändern; ein erneutes
+    Einlesen mit demselben Titel lässt ihn stehen.
+    """
+
+    __tablename__ = "amazon_artikel"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bestellung_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("amazon_bestellung.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    titel: Mapped[str] = mapped_column(Text, nullable=False)
+    kurzname: Mapped[Optional[str]] = mapped_column(String)
+
+    bestellung: Mapped["AmazonBestellung"] = relationship("AmazonBestellung", back_populates="artikel")
+    zuweisungen: Mapped[List["AmazonArtikelBuchung"]] = relationship(
+        "AmazonArtikelBuchung", cascade="all, delete-orphan", lazy="selectin", passive_deletes=True,
+    )
+
+    @property
+    def buchung_ids(self) -> set[int]:
+        return {z.buchung_id for z in self.zuweisungen}
+
+
+class AmazonArtikelBuchung(Base):
+    """Artikel einer Teillieferung, von Hand ihrer Abbuchung zugewiesen.
+
+    n:m: derselbe Artikel kann in zwei Sendungen kommen. Wird die Buchung
+    gelöscht oder von der Bestellung gelöst, fällt die Zuweisung weg.
+    """
+
+    __tablename__ = "amazon_artikel_buchung"
+
+    artikel_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("amazon_artikel.id", ondelete="CASCADE"), primary_key=True
+    )
+    buchung_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("buchungen.id", ondelete="CASCADE"), primary_key=True, index=True
+    )

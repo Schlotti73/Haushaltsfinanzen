@@ -73,7 +73,8 @@ Die 15 Phasen des
 |---|---|
 | Buchungen, Kategorien (3 Ebenen), Empfänger, Konten | fertig |
 | Kontoauszug-Import als PDF (Postbank, ING, Sparkasse) mit Dublettenschutz | fertig |
-| Zweistufige Import-Regeln, Abgleich mit Amazon-CSV | fertig |
+| Zweistufige Import-Regeln | fertig |
+| Amazon-Bestellungen: Artikel per Lesezeichen oder Screenshot an die Abbuchung | fertig |
 | Haushaltsbuch: Belegfotos, Texterkennung, Aufteilung auf Kategorien | fertig |
 | Wiederkehrende Buchungen und Liquiditätsvorschau | fertig |
 | Statistik, Dashboard, Geschäfte und Artikel-Kategorien | fertig |
@@ -101,4 +102,4 @@ Die App ist kostenlos und bleibt es. Wer die Arbeit daran unterstützen möchte,
 kann das freiwillig per
 [PayPal-Spende](https://www.paypal.com/donate/?hosted_button_id=LEUUMF69P98JN)
 tun – ohne Einfluss auf den Funktionsumfang. Derselbe Hinweis steht in der App
-unter *Einstellungen → Über diese Anwendung*.
+unter *Einstellungen → Allgemein → Über diese Anwendung*.

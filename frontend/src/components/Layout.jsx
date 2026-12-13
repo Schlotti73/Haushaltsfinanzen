@@ -18,6 +18,7 @@ export const navItems = [
   { to: '/wiederkehrend', label: 'Wiederkehrend' },
   { to: '/vertraege', label: 'Verträge' },
   { to: '/import', label: 'Kontoauszug-Import' },
+  { to: '/amazon-bestellungen', label: 'Amazon-Bestellungen' },
   { to: '/konten', label: 'Konten' },
   { to: '/kategorien', label: 'Kategorien' },
   { to: '/projekte', label: 'Projekte' },
@@ -145,7 +146,7 @@ export default function Layout() {
           {neueVersion && (
             user?.rolle === 'admin' ? (
               <NavLink
-                to="/einstellungen"
+                to="/einstellungen/allgemein"
                 onClick={closeOnClick ? () => setMenuOpen(false) : undefined}
                 className="block text-[11px] text-blue-400 hover:text-blue-300 truncate"
               >

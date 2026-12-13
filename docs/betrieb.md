@@ -225,7 +225,7 @@ Doppelklick auf `<Programm>\update.cmd` bzw. `update.ps1` in einer
 Administrator-Konsole, siehe nächster Abschnitt.
 Der Grund: das Update stoppt genau den Dienst, der die Oberfläche ausliefert.
 
-Zu finden unter **Einstellungen → Programm-Update**. Ist eine neuere Version
+Zu finden unter **Einstellungen → Allgemein → Programm-Update**. Ist eine neuere Version
 da, erscheint der Hinweis zusätzlich unten links in der Seitenleiste, unter
 dem Anmeldenamen.
 
@@ -312,7 +312,7 @@ C:\Program Files\Haushaltsfinanzen\update.cmd
 ```
 
 Er nimmt die neueste ZIP aus `<Datenordner>\updates\` – also das, was die
-Anwendung unter Einstellungen → Programm-Update geladen hat –, fordert die
+Anwendung unter Einstellungen → Allgemein → Programm-Update geladen hat –, fordert die
 Administratorrechte selbst an und zeigt alles in **einem** Fenster, das bis zum
 Tastendruck offen bleibt. Eine ZIP von anderswo lässt sich auf die Datei
 ziehen; ein mitgegebener Pfad gewinnt immer vor dem Automatismus.
@@ -544,7 +544,7 @@ Zertifikat, startet der Dienst mit einem Hinweis ohne HTTPS statt gar nicht.
 
 Der Code wird nur verlangt, wenn die Quell-IP **nicht** in
 `zugriff.vertrauenswuerdige_netze` liegt; mit `mfa_immer_erforderlich` gilt er
-überall. Einrichtung: Einstellungen → Zwei-Faktor-Anmeldung → QR-Code mit einer
+überall. Einrichtung: Einstellungen → Sicherheit → Zwei-Faktor-Anmeldung → QR-Code mit einer
 Authenticator-App scannen → Code bestätigen. Dabei entstehen acht
 Wiederherstellungscodes, die genau einmal angezeigt werden.
 

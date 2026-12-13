@@ -210,7 +210,7 @@ function PdfImport() {
       <p>
         In beiden Fällen landen die erkannten Buchungen anschließend zur Prüfung im Import-Bereich,
         bevor du sie übernimmst. Für jede Bank gibt es ein <span className="font-medium">Muster</span>
-        {' '}(verwaltet unter „Einstellungen"), das beschreibt, woran die App das PDF erkennt und wie sie
+        {' '}(verwaltet unter „Einstellungen › Import"), das beschreibt, woran die App das PDF erkennt und wie sie
         die Felder ausliest. Neue Bankformate lassen sich meist über ein neues Muster statt über
         zusätzlichen Programmcode abdecken.
       </p>
@@ -220,8 +220,7 @@ function PdfImport() {
         Verwendungszweck zu finden (siehe „Geschäfte &amp; Empfänger-Verknüpfung" oben).
       </p>
       <p>
-        Sparkonten-Transfers und der Amazon-CSV-Abgleich laufen über denselben Import-Bereich wie der
-        Kontoauszug-Import.
+        Sparkonten-Transfers laufen über denselben Import-Bereich wie der Kontoauszug-Import.
       </p>
       <p>
         Damit aus dem Bankrohtext beim Import gleich ein sauberer Empfänger, eine Kategorie und eine
@@ -256,7 +255,7 @@ function ImportRegeln() {
         Auf dem Kontoauszug steht selten das, was du später lesen willst. Aus
         „Paypal Europe S.A.R.L. Et Cie S.C.A . Getranke Nord Selbststand Iger" sollen
         Empfänger „PayPal", Kategorie „Lebensmittel" und Notiz „Getränke Nord" werden. Genau das machen die
-        Import-Regeln, verwaltet unter „Einstellungen".
+        Import-Regeln, verwaltet unter „Einstellungen › Import".
       </p>
       <HilfeFlow>
         <HilfeKasten titel="Kontoauszug" wert="Bankrohtext" />
@@ -356,7 +355,7 @@ function ImportAbgleich() {
         Buchungen sein sollen.
       </p>
       <p>
-        <span className="font-medium">Ähnlich</span> nutzt die unter „Einstellungen" einstellbare
+        <span className="font-medium">Ähnlich</span> nutzt die unter „Einstellungen › Import" einstellbare
         Toleranz für Betrag und Tage. Anders als bei Verdacht ist das nur ein Hinweis – die Zeile
         bleibt vorausgewählt, denn die Toleranz ist bewusst weiter gefasst und würde sonst zu viele
         echte Neuzugänge aus der Vorauswahl werfen.
@@ -378,6 +377,14 @@ function ImportAbgleich() {
         <HilfeSchritt label="Treffer wählen" titel="Verknüpfen" wert="Datum = Bankdatum" ton="blau" />
         <HilfeSchritt titel="Ergebnis" wert="Status gebucht" ton="gruen" />
       </HilfeFlow>
+      <p>
+        Den Treffer schlägt der Import selbst vor, wenn der Betrag exakt stimmt. Eine von Hand
+        erfasste Buchung mit <span className="font-medium">vertipptem Betrag</span> (136,83 € statt
+        136,93 €) wird ebenfalls vorgeschlagen, aber nur, wenn sie höchstens 1 € und 3 Tage
+        daneben liegt, denselben Empfänger hat und noch von keinem Auszug belegt ist. Die Zeile
+        trägt dann den Hinweis „Betrag weicht ab“, und beim Import bekommt die Buchung den
+        Bankbetrag. Ohne diesen Treffer stünde die Zahlung zweimal da.
+      </p>
       <p>
         <span className="font-medium">CSV ist die Quelle, das PDF das Archiv.</span> Beim
         CSV-Import bestätigst du den Zeitraum des Auszugs. Lädst du später ein PDF hoch, dessen
@@ -411,7 +418,7 @@ function ImportAbgleich() {
         der Dateiendung. Ein Auszug ohne erkanntes Format deckt nichts ab und sperrt nichts.
       </p>
       <p>
-        Nur die Toleranz für „Ähnlich" ist einstellbar – unter „Einstellungen" als Betrags- und
+        Nur die Toleranz für „Ähnlich" ist einstellbar – unter „Einstellungen › Import" als Betrags- und
         Datumstoleranz. Die Schwelle für „Verdacht" ist im Code fest hinterlegt und dort nicht zu
         finden.
       </p>
@@ -645,7 +652,7 @@ function Dashboard() {
         Aufruf neu aus den vorhandenen Daten berechnet und nichts davon gespeichert. Eine Erinnerung
         verschwindet also genau dann, wenn ihre Ursache weg ist – dafür lässt sich ein einzelner
         Posten nicht zurückstellen. Abschalten kannst du nur eine ganze{' '}
-        <span className="font-medium">Art</span> (unter „Einstellungen", je Datenbank): fehlende
+        <span className="font-medium">Art</span> (unter „Einstellungen › Dashboard", je Datenbank): fehlende
         Kontoauszüge, wiederkehrende Buchungen ohne genug Vorlauf, überfällige geplante
         Buchungen und fehlende Jahresablesungen.
       </p>
@@ -919,7 +926,14 @@ function Gebaeude() {
       </p>
       <p>
         Fehlt für ein Jahr eine Jahresablesung, erinnert das Dashboard daran (abschaltbar unter
-        „Einstellungen").
+        „Einstellungen › Dashboard").
+      </p>
+      <p>
+        Der Reiter <span className="font-medium">Verträge</span> listet die Verträge, die unter
+        „Gehört zu“ diesem Gebäude zugeordnet sind – Strom, Wasser, Grundsteuer,
+        Wohngebäudeversicherung –, mit Art und nächstem Termin. „+ Vertrag für dieses Gebäude“
+        legt einen neuen an, das Gebäude ist dann schon gewählt. Gepflegt werden sie unter
+        „Verträge“; die Nebenkosten rechnen weiter über die Kategorien.
       </p>
     </>
   )
@@ -983,45 +997,35 @@ function Benutzer() {
 function Einstellungen() {
   return (
     <>
-      <p>Die Einstellungen sind Administratoren vorbehalten und in Abschnitte geteilt:</p>
+      <p>
+        Die Einstellungen sind Administratoren vorbehalten und in fünf Reiter geteilt; auf dem Handy
+        wählt man den Bereich aus einer Liste. Der Reiter steht in der Adresse
+        (etwa <code>/einstellungen/import</code>), ein Lesezeichen führt also direkt dorthin.
+      </p>
       <ul className="list-disc list-inside space-y-1.5">
-        <li><span className="font-medium">Darstellung</span> – hell oder dunkel.</li>
         <li>
-          <span className="font-medium">Module ausblenden</span> – räumt die Navigation auf. Die
-          Auswahl gilt nur in <em>diesem</em> Browser, nicht für andere Geräte oder Benutzer.
+          <span className="font-medium">Allgemein</span> – Über diese Anwendung (Name, laufende
+          Version, Lizenz, Verweis auf den Quelltext), Programm-Update (unten ausführlich),
+          Darstellung hell oder dunkel und welche Module in der Navigation stehen. Die beiden
+          letzten gelten nur in <em>diesem</em> Browser. Liegt ein Update bereit, trägt der Reiter
+          einen blauen Punkt.
+        </li>
+        <li><span className="font-medium">Sicherheit</span> – die Zwei-Faktor-Anmeldung.</li>
+        <li>
+          <span className="font-medium">Dashboard</span> – Finanzsaldo und welche Erinnerungs-Arten
+          berechnet werden, mit ihren Fristen (je Datenbank, siehe „Dashboard").
         </li>
         <li>
-          <span className="font-medium">Dashboard</span> – welche Erinnerungs-Arten berechnet werden
-          (je Datenbank, siehe „Dashboard").
+          <span className="font-medium">Import</span> – Import-Abgleich (Betrags- und
+          Datumstoleranz für die Einstufung „Ähnlich"; die Schwelle für „Verdacht" ist fest, siehe
+          „Abgleich beim Import"), Kontoauszug-Muster, Import-Regeln und Kassenzettel-Muster samt
+          MwSt-Zuordnung. Die Muster und Regeln sind Listen mit einer Zeile je Eintrag; der Pfeil
+          oder ein Klick auf die Zeile klappt sie zum Bearbeiten auf.
         </li>
         <li>
-          <span className="font-medium">Import-Abgleich</span> – Betrags- und Datumstoleranz für die
-          Einstufung „Ähnlich". Die Schwelle für „Verdacht" ist fest und steht nicht hier (siehe
-          „Abgleich beim Import").
-        </li>
-        <li>
-          <span className="font-medium">Automatisches Backup</span> – Uhrzeit und Zielordner,
-          darunter die vorhandenen Backups mit Datum und Größe zum Herunterladen oder
-          Wiederherstellen.
-        </li>
-        <li>
-          <span className="font-medium">Datenbanken</span> – mehrere Datenbestände nebeneinander
-          (etwa der eigene und ein Testbestand), umschalten oder neu anlegen.
-        </li>
-        <li>
-          <span className="font-medium">Muster und Regeln</span> – Kassenzettel-Muster samt
-          MwSt-Zuordnung, Kontoauszug-Muster und Import-Regeln (siehe die eigenen Abschnitte). Alle
-          drei sind Listen mit einer Zeile je Eintrag; der Pfeil oder ein Klick auf die Zeile klappt
-          sie zum Bearbeiten auf.
-        </li>
-        <li>
-          <span className="font-medium">Update</span> – ob eine neue Version vorliegt und woher die
-          Pakete kommen (unten ausführlich).
-        </li>
-        <li>
-          <span className="font-medium">Über diese Anwendung</span> – Name, laufende Version, Lizenz
-          und ein Verweis auf den Quelltext. Steht ganz oben: meist sucht man hier zuerst, welche
-          Fassung läuft.
+          <span className="font-medium">Daten</span> – Datenbanken (mehrere Datenbestände
+          nebeneinander, umschalten oder neu anlegen), automatisches Backup mit Uhrzeit und
+          Zielordner, darunter die vorhandenen Backups zum Herunterladen oder Wiederherstellen.
         </li>
       </ul>
       <HilfeFlow>
@@ -1106,6 +1110,15 @@ function Vertraege() {
         wiederkehrende Vorlage an ihm, was er gekostet hat, sind die Buchungen.
       </p>
       <p>
+        Jeder Vertrag hat eine <span className="font-medium">Art</span>: Versicherung, Energie,
+        Telekommunikation, Abo/Mitgliedschaft, Kredit/Leasing, Miete/Pacht, Öffentliche Abgabe oder
+        Sonstiges. Die Art bestimmt die <span className="font-medium">Angaben zur Art</span> im
+        Formular – bei der Versicherung Sparte, Selbstbeteiligung und (bei Kfz) die SF-Klassen, bei
+        Energie Medium, Zählernummer, Preise und Preisgarantie, bei der Miete Kaltmiete, Nebenkosten
+        und Kaution. Verträge aus der Zeit vor den Arten stehen auf „Sonstiges“, bis du sie umstellst.
+        Die Liste lässt sich nach Art filtern.
+      </p>
+      <p>
         Der <span className="font-medium">Kündigungstermin</span> wird bei jedem Aufruf gerechnet,
         nicht gespeichert. Ist er verstrichen und der Vertrag verlängert sich still, rückt er
         automatisch auf die nächste Laufzeit weiter.
@@ -1155,16 +1168,33 @@ function Vertraege() {
       <div className="border-t pt-2.5 space-y-1.5">
         <p>
           <span className="font-medium text-gray-700">Echte Zahlungen zuordnen.</span> Der Vertrag
-          sammelt die Buchungen, die zu ihm gehören – auf zwei verschieden starken Wegen:
+          sammelt die Buchungen, die zu ihm gehören – auf verschieden starken Wegen, in dieser
+          Reihenfolge:
         </p>
         <HilfeFlow>
           <HilfeVerzweigung
             optionen={[
               { label: 'Mandatsreferenz', schritte: [{ titel: 'eindeutig', wert: 'ordnet still zu', ton: 'gruen' }] },
+              { label: 'Kundennummer / Kassenzeichen', schritte: [{ titel: 'eindeutig', wert: 'ordnet still zu', ton: 'gruen' }] },
               { label: 'Empfänger, Betrag', schritte: [{ titel: 'Indiz', wert: 'fragt jedes Mal', ton: 'gelb' }] },
             ]}
           />
         </HilfeFlow>
+        <p>
+          Steht die <span className="font-medium">Kundennummer</span> des Vertrags – bei einer
+          öffentlichen Abgabe das <span className="font-medium">Kassenzeichen</span> – im
+          Verwendungszweck, ordnet der Import die Zahlung ohne Rückfrage zu. Verglichen wird ohne
+          Leerzeichen, Punkte und Bindestriche, ab sechs Zeichen und nur, wenn genau ein Vertrag die
+          Nummer hat. Das hilft dort, wo es keine Lastschrift gibt, etwa bei einer Gutschrift für
+          PV-Einspeisung, und trennt mehrere Verträge beim selben Versorger. Trägst du die Nummer ein
+          oder änderst sie, werden auch schon gebuchte Zahlungen zugeordnet.
+        </p>
+        <p>
+          Neu importierte Zahlungen eines Vertrags bekommen dessen{' '}
+          <span className="font-medium">Kategorie</span> – genauer als eine Import-Regel zum
+          Empfänger, wenn Strom, Wasser und Einspeisung vom selben Versorger kommen. Ältere Buchungen
+          behalten ihre Kategorie.
+        </p>
         <p>
           Die <span className="font-medium">Mandatsreferenz</span> der Lastschrift ist pro Vertrag
           eindeutig; ist sie einmal gemerkt, ordnet schon der Import jede weitere Abbuchung
@@ -1181,10 +1211,25 @@ function Vertraege() {
         </p>
       </div>
 
+      <div className="border-t pt-2.5 space-y-1.5">
+        <p>
+          <span className="font-medium text-gray-700">Öffentliche Abgaben</span> – Grundsteuer,
+          Abfall, Kfz-Steuer, Rundfunkbeitrag – werden nicht gekündigt, sondern per{' '}
+          <span className="font-medium">Bescheid</span> festgesetzt. Statt Laufzeit und Frist gibt es
+          „Bescheid vom“ und „gilt ab“, die Vertragsnummer heißt Kassenzeichen, der Anbieter
+          Behörde. Kommt ein neuer Bescheid, trägst du ihn am selben Eintrag ein („Neuen Bescheid
+          eintragen“), passt die Rate an der Vorlage an und legst den Bescheid als Dokument ab – so
+          bleiben die Zahlungen der Vorjahre beisammen. Eine Erinnerung gibt es dafür nicht.
+        </p>
+      </div>
       <p>
-        Ein Vertrag kann einem <span className="font-medium">Fahrzeug</span> zugeordnet werden –
-        Versicherung, Steuer, Leasing erscheinen dann dort bei den Kosten. Gepflegt wird er weiter
-        hier.
+        Unter <span className="font-medium">Gehört zu</span> hängt ein Vertrag an einem{' '}
+        <span className="font-medium">Fahrzeug</span> oder einem{' '}
+        <span className="font-medium">Gebäude</span>, nie an beiden – je nach Art: Kredit/Leasing an
+        einem Fahrzeug, Energie und Miete an einem Gebäude, Versicherung und Abgabe an einem von
+        beiden. Das Fahrzeug zeigt ihn bei den Kosten, das Gebäude im Reiter „Verträge“; Kennzeichen
+        oder Anschrift erscheinen im Vertrag nur zur Ansicht. Gepflegt wird er weiter hier. Die
+        Nebenkosten des Gebäudes rechnen unverändert über die Kategorien.
       </p>
       <p>
         <span className="font-medium">Dokumente</span> (Police, Nachtrag, Preiserhöhung,
@@ -1195,8 +1240,9 @@ function Vertraege() {
         bearbeitest du über den Stift.
       </p>
       <p>
-        Rückt ein Kündigungstermin näher, erinnert das Dashboard daran; Vorlauf und Abschalten stehen
-        unter „Einstellungen". Beim <span className="font-medium">Löschen</span> gehen die Dokumente
+        Rückt ein Kündigungstermin näher oder endet bei einem Energievertrag die{' '}
+        <span className="font-medium">Preisgarantie</span>, erinnert das Dashboard daran; beides
+        teilt sich Vorlauf und Schalter unter „Einstellungen › Dashboard". Beim <span className="font-medium">Löschen</span> gehen die Dokumente
         mit, <span className="font-medium">Buchungen und Vorlagen bleiben</span> – sie verlieren nur
         ihre Verbindung zum Vertrag.
       </p>
@@ -1302,7 +1348,7 @@ function Fahrzeuge() {
         <p>
           Erinnert wird mit <span className="font-medium">zwei Vorläufen</span>, Tagen und
           Kilometern, weil ein Termin zwei Maßstäbe hat (Vorgabe 60 Tage / 2.000 km, unter
-          „Einstellungen").
+          „Einstellungen › Dashboard").
         </p>
       </div>
 
@@ -1321,6 +1367,94 @@ function Fahrzeuge() {
   )
 }
 
+function AmazonBestellungen() {
+  return (
+    <>
+      <p>
+        Auf dem Kontoauszug steht bei Amazon nur „Amazon Payments“ und eine{' '}
+        <span className="font-medium">Bestellnummer</span> – was gekauft wurde, steht dort nicht.
+        Dieser Bereich holt die Artikel aus „Meine Bestellungen“ bei Amazon und hängt sie über die
+        Bestellnummer an die passende Abbuchung. Die <span className="font-medium">Notiz bleibt
+        unverändert</span>; die Artikel erscheinen als eigene Zeile unter der Buchung und werden in
+        der Buchungssuche mitgefunden.
+      </p>
+      <p>
+        Berücksichtigt werden die Buchungen aller <span className="font-medium">Girokonten</span> –
+        auch wenn die Teile einer Bestellung von verschiedenen Konten abgebucht wurden. Spar-,
+        Darlehens- und Depotkonten bleiben außen vor.
+      </p>
+      <HilfeFlow>
+        <HilfeKasten titel="Amazon" wert="Meine Bestellungen" ton="grau" />
+        <HilfeVerzweigung
+          optionen={[
+            { label: 'Lesezeichen', schritte: [{ titel: 'Strg+V', wert: 'ohne Texterkennung', ton: 'gruen' }] },
+            { label: 'Screenshot', schritte: [{ titel: 'Strg+V', wert: 'Texterkennung', ton: 'blau' }] },
+          ]}
+        />
+        <HilfeSchritt label="Bestellnummer" titel="Abbuchung" wert="zeigt die Artikel" ton="gruen" />
+      </HilfeFlow>
+      <p>
+        <span className="font-medium">Lesezeichen (empfohlen):</span> Den Knopf auf der Seite einmal
+        in die Lesezeichenleiste ziehen. Bei Amazon „Meine Bestellungen“ öffnen und das Lesezeichen
+        anklicken – es legt die Bestellungen der angezeigten Seite in die Zwischenablage. Zurück in
+        Haushaltsfinanzen mit Strg+V einfügen. Weitere Seiten einfach nacheinander einfügen, die
+        Liste sammelt. Das Lesezeichen sendet nichts ins Internet und funktioniert nur am PC.
+      </p>
+      <p>
+        <span className="font-medium">Screenshots:</span> Klappt das Lesezeichen nicht (etwa nach
+        einer Umgestaltung bei Amazon), die Bestellübersicht mit Win+Umschalt+S ausschneiden und mit
+        Strg+V einfügen oder über „Bilder wählen…“ hochladen. Die Bilder werden nur gelesen, nicht
+        gespeichert.
+      </p>
+
+      <div className="border-t pt-2.5 space-y-1.5">
+        <p className="font-medium text-gray-700">Was die Zuordnung bedeutet</p>
+        <ul className="list-disc pl-5 space-y-1">
+          <li><span className="font-medium">zugeordnet</span> – die Abbuchung mit dieser Bestellnummer ist da.</li>
+          <li><span className="font-medium">mehrere Abbuchungen</span> – Amazon hat in Teilen geliefert und je Lieferung abgebucht. Unter jeder Abbuchung steht „Teil 1/2“.</li>
+          <li><span className="font-medium">wartet auf Abbuchung</span> – noch nicht abgebucht. Der nächste Kontoauszug-Import ordnet sie von selbst zu.</li>
+          <li><span className="font-medium">ohne Abbuchung</span> – storniert, mit Guthaben bezahlt oder von Hand als <span className="font-medium">anders bezahlt</span> markiert; hier kommt nie eine Abbuchung.</li>
+        </ul>
+        <p>
+          Wurde eine Bestellung über ein Konto bezahlt, das nicht in der App geführt wird (oder mit
+          Gutschein), bleibt sie sonst für immer bei „wartet auf Abbuchung“. Ein Klick auf{' '}
+          <span className="font-medium">anders bezahlt</span> in der Zeile verschiebt sie nach „ohne
+          Abbuchung“; in der aufgeklappten Bestellung lässt sich das mit „Doch auf Abbuchung warten“
+          zurücknehmen. Bevor du markierst: Steht die Bestellung nach dem letzten Kontoauszug, kommt
+          die Abbuchung womöglich erst mit dem nächsten Import.
+        </p>
+        <p>
+          Fehlt die Bestellnummer im Bankrohtext, lässt sich eine Abbuchung im Reiter
+          „Bestellungen“ über <span className="font-medium">Buchung von Hand zuordnen…</span> verbinden.
+          Rückerstattungen tragen dieselbe Nummer und erscheinen deshalb ebenfalls bei der Bestellung.
+        </p>
+        <p>
+          <span className="font-medium">Teillieferungen:</span> Welcher Artikel in welcher Abbuchung
+          steckt, verrät Amazon nicht – die Bestellübersicht nennt keine Einzelpreise. Deshalb steht
+          zunächst an jeder Teil-Abbuchung die ganze Bestellung (Kennzeichen gelb). In der
+          aufgeklappten Bestellung lassen sich je Abbuchung die enthaltenen Artikel anklicken
+          (Kennzeichen blau). Eine Abbuchung ohne Auswahl zeigt die Artikel, die noch keiner anderen
+          zugewiesen sind – bei zwei Teilen reicht es also, einen festzulegen. Kam derselbe Artikel
+          zweimal, darf er an beiden Abbuchungen stehen.
+        </p>
+        <p>
+          <span className="font-medium">Erneut einlesen schadet nicht:</span> dieselbe Bestellung
+          wird aufgefrischt, nicht verdoppelt. Artikel kommen nur dazu, keiner verschwindet – auch
+          nicht, wenn ein Screenshot einen Teil abschneidet. Soll ein Artikel weg, die Bestellung
+          entfernen und neu einlesen.
+        </p>
+        <p>
+          Lange Artikelnamen werden gekürzt; der <span className="font-medium">Kurzname</span> lässt
+          sich je Artikel ändern und bleibt beim erneuten Einlesen erhalten. Die Kategorie wird an
+          der Buchung gesetzt – direkt in der aufgeklappten Bestellung. Steht die Buchung noch auf
+          „Sonstiges“, schlägt die App eine Kategorie aus früheren Bestellungen mit ähnlichen
+          Artikeln vor.
+        </p>
+      </div>
+    </>
+  )
+}
+
 export const HILFE_ABSCHNITTE = [
   // Gruppe "bereiche": ein Abschnitt je Menuepunkt.
   { id: 'dashboard', gruppe: 'bereiche', titel: 'Dashboard', Inhalt: Dashboard },
@@ -1330,6 +1464,7 @@ export const HILFE_ABSCHNITTE = [
   { id: 'statistik', gruppe: 'bereiche', titel: 'Statistik & Auswertungen', Inhalt: Statistik },
   { id: 'vertraege', gruppe: 'bereiche', titel: 'Verträge – Frist, Raten & Zuordnung', Inhalt: Vertraege },
   { id: 'pdf-import', gruppe: 'bereiche', titel: 'Kontoauszug-Import & Muster', Inhalt: PdfImport },
+  { id: 'amazon', gruppe: 'bereiche', titel: 'Amazon-Bestellungen – Artikel zur Abbuchung', Inhalt: AmazonBestellungen },
   { id: 'konten-darlehen', gruppe: 'bereiche', titel: 'Konten – Darlehen', Inhalt: KontenDarlehen },
   { id: 'kategorien', gruppe: 'bereiche', titel: 'Kategorien', Inhalt: Kategorien },
   { id: 'projekte-plan-ist', gruppe: 'bereiche', titel: 'Projekte – Plan vs. Ist', Inhalt: ProjektePlanIst },
@@ -1359,6 +1494,7 @@ export const HILFE_BEREICHE = [
   { label: 'Wiederkehrend', anker: 'wiederkehrend-liquiditaet' },
   { label: 'Verträge', anker: 'vertraege' },
   { label: 'Kontoauszug-Import', anker: 'pdf-import' },
+  { label: 'Amazon-Bestellungen', anker: 'amazon' },
   { label: 'Konten', anker: 'konten-darlehen' },
   { label: 'Kategorien', anker: 'kategorien' },
   { label: 'Projekte', anker: 'projekte-plan-ist' },
@@ -1381,6 +1517,7 @@ export const HILFE_ROUTE_ANKER = {
   '/wiederkehrend': 'wiederkehrend-liquiditaet',
   '/vertraege': 'vertraege',
   '/import': 'pdf-import',
+  '/amazon-bestellungen': 'amazon',
   '/konten': 'konten-darlehen',
   '/kategorien': 'kategorien',
   '/projekte': 'projekte-plan-ist',
