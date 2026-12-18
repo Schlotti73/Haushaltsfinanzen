@@ -141,27 +141,56 @@ export const statistikApi = {
 }
 
 // ── Belege ───────────────────────────────────────────────────────────────────
+// Ein Foto mit optionalem Zuschnitt ({ ecken, drehung, von_hand_gedreht }) als Formular.
+const belegFormular = (datei, zuschnitt) => {
+  const form = new FormData()
+  form.append('datei', datei)
+  if (zuschnitt) form.append('zuschnitt', JSON.stringify(zuschnitt))
+  return form
+}
+
+// ?original=1 liefert das Originalfoto statt des Zuschnitts; v haengt nur einen
+// Stand an, damit der Browser nach dem Neuzuschneiden nicht das alte Bild zeigt.
+const dateiParameter = ({ original, v } = {}) => {
+  const q = new URLSearchParams()
+  if (original) q.set('original', '1')
+  if (v) q.set('v', v)
+  const s = q.toString()
+  return s ? `?${s}` : ''
+}
+
 export const belegeApi = {
   list: (buchungId) => api.get(`/belege/${buchungId}`),
-  upload: (buchungId, datei) => {
-    const form = new FormData()
-    form.append('datei', datei)
-    return api.post(`/belege/${buchungId}`, form, {
+  upload: (buchungId, datei, zuschnitt = null) =>
+    api.post(`/belege/${buchungId}`, belegFormular(datei, zuschnitt), {
       headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+  dateUrl: (buchungId, belegId, opts) => `/api/belege/${buchungId}/${belegId}/datei${dateiParameter(opts)}`,
+
+  // Zuschnitt: Vorschlag und Vorschau speichern nichts (Dialog direkt nach der Aufnahme).
+  zuschnittVorschlag: (bild) => {
+    const form = new FormData()
+    form.append('datei', bild, 'vorschlag.jpg')
+    return api.post('/belege/zuschnitt/vorschlag', form, { headers: { 'Content-Type': 'multipart/form-data' } })
+  },
+  zuschnittVorschau: (bild, zuschnitt) => {
+    const form = new FormData()
+    form.append('datei', bild, 'vorschau.jpg')
+    form.append('zuschnitt', JSON.stringify(zuschnitt))
+    return api.post('/belege/zuschnitt/vorschau', form, {
+      headers: { 'Content-Type': 'multipart/form-data' }, responseType: 'blob',
     })
   },
-  dateUrl: (buchungId, belegId) => `/api/belege/${buchungId}/${belegId}/datei`,
+  zuschnittSetzen: (belegId, zuschnitt) => api.put(`/belege/beleg/${belegId}/zuschnitt`, { zuschnitt }),
   delete: (buchungId, belegId) => api.delete(`/belege/${buchungId}/${belegId}`),
 
   listEintrag: (eintragId) => api.get(`/belege/eintrag/${eintragId}`),
-  uploadEintrag: (eintragId, datei) => {
-    const form = new FormData()
-    form.append('datei', datei)
-    return api.post(`/belege/eintrag/${eintragId}`, form, {
+  uploadEintrag: (eintragId, datei, zuschnitt = null) =>
+    api.post(`/belege/eintrag/${eintragId}`, belegFormular(datei, zuschnitt), {
       headers: { 'Content-Type': 'multipart/form-data' },
-    })
-  },
-  dateUrlEintrag: (eintragId, belegId) => `/api/belege/eintrag/${eintragId}/${belegId}/datei`,
+    }),
+  dateUrlEintrag: (eintragId, belegId, opts) =>
+    `/api/belege/eintrag/${eintragId}/${belegId}/datei${dateiParameter(opts)}`,
   deleteEintrag: (eintragId, belegId) => api.delete(`/belege/eintrag/${eintragId}/${belegId}`),
 
   listVertrag: (vertragId) => api.get(`/belege/vertrag/${vertragId}`),

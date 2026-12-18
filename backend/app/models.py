@@ -746,6 +746,12 @@ class Beleg(Base):
     dateipfad: Mapped[str] = mapped_column(String, nullable=False)
     hochgeladen_von: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("benutzer.id", ondelete="SET NULL"))
     hochgeladen_am: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+    # Bestätigter Zuschnitt eines Fotos: {"ecken": [[x, y] × 4], "drehung": 0|90|180|270,
+    # "von_hand_gedreht": bool}. Ecken relativ (0..1) zum gespeicherten Original,
+    # in der Reihenfolge oben-links, oben-rechts, unten-rechts, unten-links des
+    # Ergebnisses vor der Drehung. Das Original bleibt; der Zuschnitt liegt als
+    # abgeleitete Datei daneben (services/zuschnitt.py). NULL = ganzes Foto.
+    zuschnitt: Mapped[Optional[dict]] = mapped_column(JSON)
 
     buchung: Mapped[Optional["Buchung"]] = relationship("Buchung", back_populates="belege")
     eintrag: Mapped[Optional["HaushaltsbuchEintrag"]] = relationship("HaushaltsbuchEintrag", back_populates="belege")

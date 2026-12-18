@@ -6,7 +6,9 @@ Verbesserungs-Varianten und wählt automatisch die mit dem besten OCR-Ergebnis
 („bis bestes OCR-Ergebnis da ist"):
 
 1. Beleg-Segmentierung: heller Bon auf dunklem Grund → größter heller Blob →
-   rotiertes Rechteck → perspektivische Entzerrung (warpPerspective).
+   Viereck aus der konvexen Hülle (sonst rotiertes Rechteck) → perspektivische
+   Entzerrung (warpPerspective). Hat der Benutzer den Zuschnitt bestätigt,
+   ersetzen seine Ecken die Segmentierung (siehe services/zuschnitt.py).
 2. Schräglauf-Korrektur (Deskew) per minAreaRect.
 3. Binarisierungs-/Graustufen-Varianten + 0°/180°-Orientierung.
 4. Jede Variante wird per Tesseract bewertet (erkannte Preiszeilen, dann
@@ -60,6 +62,9 @@ class OcrErgebnis:
     variante: str            # gewählte Verbesserungs-Variante (Diagnose)
     preiszeilen: int         # erkannte Preiszeilen in der Gewinner-Variante
     segmentiert: bool        # wurde ein Beleg aus dem Hintergrund freigestellt?
+    # Gewann der freigestellte Beleg um 180° gedreht? Mit bestätigtem Zuschnitt
+    # heißt das: der Zettel steht im Zuschnitt auf dem Kopf.
+    gewendet: bool = False
 
 
 def _tess_config(sprache: str) -> str:
@@ -105,8 +110,13 @@ def _order_pts(pts: np.ndarray) -> np.ndarray:
     return rect
 
 
-def _segmentiere(bgr: np.ndarray) -> Optional[np.ndarray]:
-    """Größter heller Blob (Beleg) → 4 Eckpunkte, oder None wenn keiner taugt."""
+def _blob(bgr: np.ndarray):
+    """Größter heller Blob als Kontur (in der verkleinerten Maske), oder None.
+
+    Liefert (kontur, skala, randkontakt). randkontakt: der Blob stößt an drei
+    Bildränder oder in eine Bildecke – meist der helle Tisch, nicht der Zettel.
+    Ein langer Bon darf oben und unten aus dem Bild laufen, aber nicht
+    zugleich seitlich."""
     h, w = bgr.shape[:2]
     skala = 1200.0 / max(h, w)
     klein = cv2.resize(bgr, (int(w * skala), int(h * skala)))
@@ -122,11 +132,85 @@ def _segmentiere(bgr: np.ndarray) -> Optional[np.ndarray]:
     # Nur eingreifen, wenn der Beleg klar abgegrenzt ist (nicht winzig, nicht fast Vollbild).
     if anteil < 0.05 or anteil > 0.92:
         return None
-    return (cv2.boxPoints(cv2.minAreaRect(c)) / skala).astype("float32")
+    x, y, bw, bh = cv2.boundingRect(c)
+    rand = 3
+    links, oben = x <= rand, y <= rand
+    rechts, unten = x + bw >= th.shape[1] - rand, y + bh >= th.shape[0] - rand
+    randkontakt = links + oben + rechts + unten >= 3 or ((links or rechts) and (oben or unten))
+    return c, skala, randkontakt
 
 
-def _entzerre(bgr: np.ndarray, box: np.ndarray) -> np.ndarray:
-    rect = _order_pts(box)
+def _viereck(c, skala: float) -> Optional[np.ndarray]:
+    """Vier echte Ecken aus der konvexen Hülle – oder None, wenn sie nicht sauber passen."""
+    huelle = cv2.convexHull(c)
+    umfang = cv2.arcLength(huelle, True)
+    for eps in np.linspace(0.005, 0.08, 31):
+        q = cv2.approxPolyDP(huelle, eps * umfang, True)
+        if len(q) == 4:
+            if cv2.isContourConvex(q) and cv2.contourArea(q) / cv2.contourArea(huelle) > 0.85:
+                return _order_pts(q.reshape(4, 2).astype("float32") / skala)
+            return None
+        if len(q) < 4:
+            return None
+    return None
+
+
+def _rechteck(c, skala: float) -> np.ndarray:
+    return _order_pts(cv2.boxPoints(cv2.minAreaRect(c)) / skala)
+
+
+def finde_ecken(bgr: np.ndarray) -> Optional[np.ndarray]:
+    """Vorschlag für den Zuschneide-Dialog: 4 Eckpunkte in Bildpixeln, oder None.
+
+    Die Ecken kommen aus der konvexen Hülle des Blobs (approxPolyDP), damit ein
+    schräg von oben fotografierter Bon als echtes Viereck entzerrt wird. Gelingt
+    das nicht sauber, bleibt es beim rotierten Rechteck (minAreaRect).
+
+    None heißt „kein Zettel erkannt“ – lieber gar kein Vorschlag als ein
+    falscher, den man im Dialog erst als falsch erkennen muss. Deshalb fällt
+    hier jeder Blob mit Randkontakt weg. Gemessen an künstlich auf Untergründe
+    gesetzten echten Bons: dunkler und grauer Grund 24 von 24 auf unter 3 %
+    genau (minAreaRect allein: 18), heller und weißer Tisch fast immer None
+    (vorher: schiefe Fehlvorschläge)."""
+    b = _blob(bgr)
+    if b is None or b[2]:
+        return None
+    c, skala, _ = b
+    q = _viereck(c, skala)
+    return q if q is not None else _rechteck(c, skala)
+
+
+def _ocr_ausschnitte(bgr: np.ndarray) -> list[np.ndarray]:
+    """Freigestellte Ausschnitte für die Texterkennung.
+
+    Anders als der Vorschlag im Dialog bleibt hier auch ein unsicherer Blob
+    (Randkontakt) drin: ein ungenauer Ausschnitt ist als zusätzliche Variante
+    noch nützlich, und im Wettbewerb gewinnt ohnehin die beste. In diesem
+    unsicheren Fall treten Viereck und Rechteck beide an – gemessen schneidet
+    mal das eine, mal das andere den Zettel an (heller Tisch: Rechteck 22
+    Preiszeilen, Viereck 3; echtes Foto mit Rand: Viereck 18, Rechteck 12)."""
+    b = _blob(bgr)
+    if b is None:
+        return []
+    c, skala, randkontakt = b
+    q = _viereck(c, skala)
+    if not randkontakt:
+        return [q if q is not None else _rechteck(c, skala)]
+    return [x for x in (q, _rechteck(c, skala)) if x is not None]
+
+
+_DREHUNG = {90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180, 270: cv2.ROTATE_90_COUNTERCLOCKWISE} if cv2 else {}
+
+
+def entzerre(bgr: np.ndarray, ecken: np.ndarray, drehung: Optional[int] = None) -> np.ndarray:
+    """Viereck → gerades Rechteck.
+
+    drehung=None (automatisch): Ecken werden sortiert, ein quer liegendes
+    Ergebnis wird hochkant gestellt – Kassenzettel sind hochkant.
+    drehung=0/90/180/270 (bestätigter Zuschnitt): die Ecken gelten in der
+    gegebenen Reihenfolge oben-links, oben-rechts, unten-rechts, unten-links,
+    danach wird um `drehung` Grad im Uhrzeigersinn gedreht."""
+    rect = _order_pts(ecken) if drehung is None else np.asarray(ecken, dtype="float32")
     tl, tr, br, bl = rect
     bw = int(max(np.linalg.norm(br - bl), np.linalg.norm(tr - tl)))
     bh = int(max(np.linalg.norm(tr - br), np.linalg.norm(tl - bl)))
@@ -134,8 +218,9 @@ def _entzerre(bgr: np.ndarray, box: np.ndarray) -> np.ndarray:
         return bgr
     dst = np.array([[0, 0], [bw - 1, 0], [bw - 1, bh - 1], [0, bh - 1]], dtype="float32")
     out = cv2.warpPerspective(bgr, cv2.getPerspectiveTransform(rect, dst), (bw, bh))
-    # Kassenzettel sind hochkant – quer entzerrte um 90° aufrichten.
-    return cv2.rotate(out, cv2.ROTATE_90_CLOCKWISE) if bh < bw else out
+    if drehung is None:
+        return cv2.rotate(out, cv2.ROTATE_90_CLOCKWISE) if bh < bw else out
+    return cv2.rotate(out, _DREHUNG[drehung]) if drehung in _DREHUNG else out
 
 
 def _deskew(grau: np.ndarray) -> np.ndarray:
@@ -207,7 +292,11 @@ def _alle_varianten(grau: np.ndarray) -> list[tuple[str, np.ndarray]]:
 
 
 def verbessere_und_lies(
-    bildpfad: Path, sprache: str = "deu", speicher_pfad: Optional[Path] = None
+    bildpfad: Path,
+    sprache: str = "deu",
+    speicher_pfad: Optional[Path] = None,
+    ecken_rel: Optional[list] = None,
+    drehung: int = 0,
 ) -> OcrErgebnis:
     """Bestes OCR-Ergebnis über mehrere Bildverbesserungs-Varianten ermitteln.
 
@@ -216,7 +305,11 @@ def verbessere_und_lies(
     der unveränderten Datei zurück.
 
     speicher_pfad: wenn angegeben, wird die gewinnende Bild-Variante dort gespeichert
-    (nützlich, um das entzerrte Bild zur Kontrolle anzuzeigen)."""
+    (nützlich, um das entzerrte Bild zur Kontrolle anzuzeigen).
+
+    ecken_rel/drehung: bestätigter Zuschnitt (Ecken relativ 0..1). Er ersetzt die
+    automatische Segmentierung; die Ganzbild-Varianten treten weiter an, falls
+    der Zuschnitt zu knapp sitzt."""
     if cv2 is None:
         return _direkt_ocr(bildpfad, sprache, grund="opencv-fehlt")
     bgr = cv2.imread(str(bildpfad))
@@ -237,12 +330,18 @@ def verbessere_und_lies(
 
     # 2. Freigestellter Beleg (Handyfotos mit Hintergrund/Perspektive) – beide Orientierungen
     #    Nur Basis-Varianten: Beleuchtung ist nach Warp meist gleichmäßig genug.
-    box = _segmentiere(bgr)
-    if box is not None:
-        graub = cv2.cvtColor(_entzerre(bgr, box), cv2.COLOR_BGR2GRAY)
+    if ecken_rel is not None:
+        h, w = bgr.shape[:2]
+        box = np.array([[x * (w - 1), y * (h - 1)] for x, y in ecken_rel], dtype="float32")
+        freigestellt = [entzerre(bgr, box, drehung)]
+    else:
+        freigestellt = [entzerre(bgr, b) for b in _ocr_ausschnitte(bgr)]
+    for k, ausschnitt in enumerate(freigestellt):
+        graub = cv2.cvtColor(ausschnitt, cv2.COLOR_BGR2GRAY)
+        praefix = "warp" if k == 0 else f"warp{k + 1}"
         for name, img in _basis_varianten(graub):
-            bewerte(f"warp_{name}@0", img)
-            bewerte(f"warp_{name}@180", cv2.rotate(img, cv2.ROTATE_180))
+            bewerte(f"{praefix}_{name}@0", img)
+            bewerte(f"{praefix}_{name}@180", cv2.rotate(img, cv2.ROTATE_180))
 
     kandidaten.sort(key=lambda k: (k[0], k[1]), reverse=True)
     npx, konf, variante, text, bestes_bild = kandidaten[0]
@@ -256,7 +355,8 @@ def verbessere_und_lies(
         konfidenz=round(konf, 1) if konf else None,
         variante=variante,
         preiszeilen=npx,
-        segmentiert=box is not None,
+        segmentiert=bool(freigestellt),
+        gewendet=variante.startswith("warp") and variante.endswith("@180"),
     )
 
 

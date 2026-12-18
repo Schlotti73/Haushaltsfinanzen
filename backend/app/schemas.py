@@ -719,6 +719,8 @@ class HaushaltsbuchOcrVorschau(BaseModel):
     # Bereits erfasste Artikel-Bezeichnungen desselben Geschäfts, für die
     # Kombobox-Auswahl beim Korrigieren erkannter Artikel.
     bekannte_artikel: List[str] = []
+    # Der bestätigte Zuschnitt stand auf dem Kopf und wurde um 180° nachgedreht.
+    zuschnitt_nachgedreht: bool = False
 
 
 class HaushaltsbuchEintragUpdate(BaseModel):

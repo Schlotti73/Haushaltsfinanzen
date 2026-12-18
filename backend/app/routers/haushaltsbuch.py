@@ -36,6 +36,7 @@ from app.schemas import (
 from app.services import hhb_deckung
 from app.services.hhb_match import abgleich_liste, finde_kandidaten
 from app.services.ocr.preprocess import verbessere_und_lies
+from app.services import zuschnitt as zuschnitt_service
 from app.services.ocr.parser import parse_kassenzettel
 from app.services.ocr.dispatcher import waehle_muster, baue_profil, kategorie_map
 
@@ -480,8 +481,22 @@ def ocr_vorschau(eintrag_id: int, db: Session = Depends(get_db), _=Depends(get_c
         raise HTTPException(400, "Texterkennung ist nur für Foto-Belege (JPEG/PNG/WebP) verfügbar, nicht für PDF")
 
     vorschau_pfad = settings.belege_dir / f"eintrag-{eintrag_id}" / "vorschau.jpg"
-    ocr = verbessere_und_lies(bildpfad, speicher_pfad=vorschau_pfad)
+    z = beleg.zuschnitt
+    ocr = verbessere_und_lies(
+        bildpfad, speicher_pfad=vorschau_pfad,
+        ecken_rel=z["ecken"] if z else None, drehung=z["drehung"] if z else 0,
+    )
     rohtext, konfidenz = ocr.rohtext, ocr.konfidenz
+
+    # Stand der bestätigte Zuschnitt auf dem Kopf, dreht die Texterkennung ihn
+    # nach – aber nur, wenn der Benutzer nicht selbst gedreht hat (seine
+    # Entscheidung geht vor) und die Erkennung eindeutig ist: ein aufrechter Bon
+    # liefert um 180° gedreht so gut wie keine Preiszeilen.
+    zuschnitt_nachgedreht = False
+    if z and ocr.gewendet and not z.get("von_hand_gedreht") and ocr.preiszeilen >= 3:
+        beleg.zuschnitt = {**z, "drehung": (z["drehung"] + 180) % 360}
+        zuschnitt_service.erzeuge(beleg.dateipfad, beleg.zuschnitt)
+        zuschnitt_nachgedreht = True
 
     # Geschäft datengetrieben erkennen (Phase 10) und Parser entsprechend tunen.
     muster = waehle_muster(db, rohtext)
@@ -546,6 +561,7 @@ def ocr_vorschau(eintrag_id: int, db: Session = Depends(get_db), _=Depends(get_c
         ocr_preiszeilen=ocr.preiszeilen,
         hat_vorschau=vorschau_pfad.exists(),
         bekannte_artikel=_bekannte_artikel(db, eintrag.geschaeft_id),
+        zuschnitt_nachgedreht=zuschnitt_nachgedreht,
     )
 
 

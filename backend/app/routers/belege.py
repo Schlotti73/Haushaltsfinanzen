@@ -5,11 +5,14 @@ Dateien landen in belege/<buchung_id>/<uuid>.<ext>.
 
 from __future__ import annotations
 
+import json
 import uuid
 from pathlib import Path
+from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user, require_admin
@@ -18,6 +21,7 @@ from app.database import get_db
 from app.models import (
     Beleg, Buchung, Fahrzeug, Gebaeude, HaushaltsbuchEintrag, Vertrag, ZaehlerAblesung,
 )
+from app.services import zuschnitt as zs
 
 try:  # OpenCV ist optional (wie bei der OCR-Pipeline) - ohne bleibt das Original erhalten
     import cv2
@@ -110,7 +114,23 @@ def _optimiere_bild(daten: bytes) -> bytes:
 # Muster an: speichern, ausliefern, loeschen - nur die Zuordnungsspalte und der
 # Unterordner unterscheiden sich.
 
-async def _beleg_anlegen(datei: UploadFile, ordner: str, db: Session, user, **zuordnung) -> dict:
+def _zuschnitt_aus_formular(roh: Optional[str]) -> Optional[dict]:
+    """Der Zuschnitt reist beim Hochladen als JSON-Text im Formular mit."""
+    if not roh:
+        return None
+    try:
+        return zs.pruefe(json.loads(roh))
+    except json.JSONDecodeError:
+        raise HTTPException(400, "Zuschnitt ungültig: kein JSON")
+
+
+def _beleg_info(beleg: Beleg) -> dict:
+    return {"id": beleg.id, "dateiname": beleg.dateiname, "zuschnitt": beleg.zuschnitt}
+
+
+async def _beleg_anlegen(
+    datei: UploadFile, ordner: str, db: Session, user, zuschnitt: Optional[dict] = None, **zuordnung
+) -> dict:
     mime = _ermittle_mime(datei.content_type, datei.filename)
     if mime is None:
         raise HTTPException(
@@ -145,7 +165,11 @@ async def _beleg_anlegen(datei: UploadFile, ordner: str, db: Session, user, **zu
     db.add(beleg)
     db.commit()
     db.refresh(beleg)
-    return {"id": beleg.id, "dateiname": beleg.dateiname, "mime_typ": mime}
+    if zuschnitt is not None and mime in _BILD_TYPEN:
+        zs.erzeuge(beleg.dateipfad, zuschnitt)
+        beleg.zuschnitt = zuschnitt
+        db.commit()
+    return {**_beleg_info(beleg), "mime_typ": mime}
 
 
 def _beleg_holen(db: Session, beleg_id: int, spalte, wert) -> Beleg:
@@ -155,8 +179,16 @@ def _beleg_holen(db: Session, beleg_id: int, spalte, wert) -> Beleg:
     return beleg
 
 
-def _beleg_antwort(beleg: Beleg) -> FileResponse:
+def _beleg_antwort(beleg: Beleg, original: bool = False) -> FileResponse:
+    """Liefert den Zuschnitt, wenn es einen gibt – das Original nur auf Wunsch
+    (`?original=1`): angezeigt und heruntergeladen wird der Zettel, das Original
+    ist die Rückversicherung."""
     pfad = settings.belege_dir / beleg.dateipfad
+    dateiname = beleg.dateiname
+    zugeschnitten = zs.datei(beleg.dateipfad)
+    if beleg.zuschnitt and not original and zugeschnitten.exists():
+        pfad = zugeschnitten
+        dateiname = f"{Path(beleg.dateiname).stem}-zuschnitt.jpg"
     if not pfad.exists():
         raise HTTPException(404, "Datei nicht gefunden")
     mime = ENDUNG_MIME.get(pfad.suffix.lower(), "application/octet-stream")
@@ -164,7 +196,7 @@ def _beleg_antwort(beleg: Beleg) -> FileResponse:
     # sonst bliebe die Dokument-Ansicht im Frontend leer (wie beim Import, siehe
     # routers/import_pdf.py). Herunterladen geht dort über das download-Attribut.
     return FileResponse(
-        str(pfad), media_type=mime, filename=beleg.dateiname, content_disposition_type="inline"
+        str(pfad), media_type=mime, filename=dateiname, content_disposition_type="inline"
     )
 
 
@@ -172,9 +204,50 @@ def _beleg_entfernen(db: Session, beleg: Beleg) -> dict:
     pfad = settings.belege_dir / beleg.dateipfad
     if pfad.exists():
         pfad.unlink()
+    zs.datei(beleg.dateipfad).unlink(missing_ok=True)
     db.delete(beleg)
     db.commit()
     return {"ok": True}
+
+
+# ── Zuschnitt ───────────────────────────────────────────────────────────────
+# Vorschlag und Vorschau sind zustandslos: der Dialog läuft direkt nach der
+# Aufnahme, wenn es im neuen Haushaltsbuch-Eintrag noch gar keinen Beleg gibt.
+# Zuschneiden lassen sich Fotos an Buchungen und Haushaltsbuch-Einträgen;
+# Zählerfotos schneidet das Gebäude-Modul selbst im Browser zu.
+
+class ZuschnittIn(BaseModel):
+    zuschnitt: Optional[dict] = None
+
+
+@router.post("/zuschnitt/vorschlag")
+async def zuschnitt_vorschlag(datei: UploadFile = File(...), _=Depends(get_current_user)):
+    return zs.vorschlag(zs.lies_bild(await datei.read()))
+
+
+@router.post("/zuschnitt/vorschau")
+async def zuschnitt_vorschau(
+    datei: UploadFile = File(...), zuschnitt: str = Form(...), _=Depends(get_current_user),
+):
+    z = _zuschnitt_aus_formular(zuschnitt)
+    return Response(zs.vorschau_jpeg(zs.lies_bild(await datei.read()), z), media_type="image/jpeg")
+
+
+@router.put("/beleg/{beleg_id}/zuschnitt")
+def zuschnitt_setzen(
+    beleg_id: int, daten: ZuschnittIn, db: Session = Depends(get_db), _=Depends(get_current_user),
+):
+    """Nachträglich zuschneiden, ändern oder zurücknehmen (zuschnitt: null)."""
+    beleg = db.get(Beleg, beleg_id)
+    if beleg is None:
+        raise HTTPException(404, "Beleg nicht gefunden")
+    if beleg.buchung_id is None and beleg.eintrag_id is None:
+        raise HTTPException(400, "Zuschneiden gibt es nur für Belege an Buchungen und im Haushaltsbuch")
+    z = zs.pruefe(daten.zuschnitt)
+    zs.erzeuge(beleg.dateipfad, z)
+    beleg.zuschnitt = z
+    db.commit()
+    return _beleg_info(beleg)
 
 
 # ── Belege an Buchungen ─────────────────────────────────────────────────────
@@ -183,12 +256,15 @@ def _beleg_entfernen(db: Session, beleg: Beleg) -> dict:
 async def beleg_hochladen(
     buchung_id: int,
     datei: UploadFile = File(...),
+    zuschnitt: Optional[str] = Form(None),
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
     if db.get(Buchung, buchung_id) is None:
         raise HTTPException(404, "Buchung nicht gefunden")
-    return await _beleg_anlegen(datei, str(buchung_id), db, user, buchung_id=buchung_id)
+    return await _beleg_anlegen(
+        datei, str(buchung_id), db, user, zuschnitt=_zuschnitt_aus_formular(zuschnitt), buchung_id=buchung_id
+    )
 
 
 @router.get("/{buchung_id}")
@@ -198,17 +274,18 @@ def belege_liste(
     _=Depends(get_current_user),
 ):
     belege = db.query(Beleg).filter(Beleg.buchung_id == buchung_id).all()
-    return [{"id": b.id, "dateiname": b.dateiname} for b in belege]
+    return [_beleg_info(b) for b in belege]
 
 
 @router.get("/{buchung_id}/{beleg_id}/datei")
 def beleg_datei(
     buchung_id: int,
     beleg_id: int,
+    original: bool = False,
     db: Session = Depends(get_db),
     _=Depends(get_current_user),
 ):
-    return _beleg_antwort(_beleg_holen(db, beleg_id, Beleg.buchung_id, buchung_id))
+    return _beleg_antwort(_beleg_holen(db, beleg_id, Beleg.buchung_id, buchung_id), original)
 
 
 @router.delete("/{buchung_id}/{beleg_id}")
@@ -227,12 +304,16 @@ def beleg_loeschen(
 async def beleg_hochladen_eintrag(
     eintrag_id: int,
     datei: UploadFile = File(...),
+    zuschnitt: Optional[str] = Form(None),
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
     if db.get(HaushaltsbuchEintrag, eintrag_id) is None:
         raise HTTPException(404, "Haushaltsbuch-Eintrag nicht gefunden")
-    return await _beleg_anlegen(datei, f"eintrag-{eintrag_id}", db, user, eintrag_id=eintrag_id)
+    return await _beleg_anlegen(
+        datei, f"eintrag-{eintrag_id}", db, user,
+        zuschnitt=_zuschnitt_aus_formular(zuschnitt), eintrag_id=eintrag_id,
+    )
 
 
 @router.get("/eintrag/{eintrag_id}")
@@ -242,17 +323,18 @@ def belege_liste_eintrag(
     _=Depends(get_current_user),
 ):
     belege = db.query(Beleg).filter(Beleg.eintrag_id == eintrag_id).all()
-    return [{"id": b.id, "dateiname": b.dateiname} for b in belege]
+    return [_beleg_info(b) for b in belege]
 
 
 @router.get("/eintrag/{eintrag_id}/{beleg_id}/datei")
 def beleg_datei_eintrag(
     eintrag_id: int,
     beleg_id: int,
+    original: bool = False,
     db: Session = Depends(get_db),
     _=Depends(get_current_user),
 ):
-    return _beleg_antwort(_beleg_holen(db, beleg_id, Beleg.eintrag_id, eintrag_id))
+    return _beleg_antwort(_beleg_holen(db, beleg_id, Beleg.eintrag_id, eintrag_id), original)
 
 
 @router.delete("/eintrag/{eintrag_id}/{beleg_id}")
@@ -286,7 +368,7 @@ def belege_liste_gebaeude(
     _=Depends(get_current_user),
 ):
     belege = db.query(Beleg).filter(Beleg.gebaeude_id == gebaeude_id).order_by(Beleg.id).all()
-    return [{"id": b.id, "dateiname": b.dateiname} for b in belege]
+    return [_beleg_info(b) for b in belege]
 
 
 @router.get("/gebaeude/{gebaeude_id}/{beleg_id}/datei")
@@ -339,7 +421,7 @@ def belege_liste_ablesung(
     _=Depends(get_current_user),
 ):
     belege = db.query(Beleg).filter(Beleg.zaehler_ablesung_id == ablesung_id).order_by(Beleg.id).all()
-    return [{"id": b.id, "dateiname": b.dateiname} for b in belege]
+    return [_beleg_info(b) for b in belege]
 
 
 @router.get("/ablesung/{ablesung_id}/{beleg_id}/datei")
@@ -387,7 +469,7 @@ def belege_liste_vertrag(
     _=Depends(get_current_user),
 ):
     belege = db.query(Beleg).filter(Beleg.vertrag_id == vertrag_id).order_by(Beleg.id).all()
-    return [{"id": b.id, "dateiname": b.dateiname} for b in belege]
+    return [_beleg_info(b) for b in belege]
 
 
 @router.get("/vertrag/{vertrag_id}/{beleg_id}/datei")
@@ -439,7 +521,7 @@ def belege_liste_fahrzeug(
     _=Depends(get_current_user),
 ):
     belege = db.query(Beleg).filter(Beleg.fahrzeug_id == fahrzeug_id).order_by(Beleg.id).all()
-    return [{"id": b.id, "dateiname": b.dateiname} for b in belege]
+    return [_beleg_info(b) for b in belege]
 
 
 @router.get("/fahrzeug/{fahrzeug_id}/{beleg_id}/datei")

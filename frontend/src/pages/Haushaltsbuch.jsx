@@ -4,6 +4,7 @@ import { useConfirm } from '../components/useConfirm'
 import KategorieSelect from '../components/KategorieSelect'
 import CurrencyInput from '../components/CurrencyInput'
 import Modal from '../components/Modal'
+import BelegZuschnitt from '../components/BelegZuschnitt'
 import { PencilIcon } from '../components/icons'
 import HhbAbgleich from '../components/HhbAbgleich'
 import HhbEintraege from '../components/HhbEintraege'
@@ -163,6 +164,13 @@ export default function Haushaltsbuch() {
   const [formular, setFormular] = useState(LEER)
   const [foto, setFoto] = useState(null)
   const [fotoVorschau, setFotoVorschau] = useState(null)
+  const [fotoZuschnitt, setFotoZuschnitt] = useState(null) // bestätigter Zuschnitt des neuen Fotos
+  // Offener Zuschneide-Dialog: { quelle, startZuschnitt, ziel: 'formular' | 'galerie-neu' | 'galerie-beleg', belegId }
+  const [zuschnittDialog, setZuschnittDialog] = useState(null)
+  // Stand der Belegbilder: nach dem Neuzuschneiden zeigt der Browser sonst das alte Bild.
+  const [bildStand, setBildStand] = useState(() => Date.now())
+  const [zoomOriginal, setZoomOriginal] = useState(false)
+  const [ocrNachgedreht, setOcrNachgedreht] = useState(false)
   const [letzte, setLetzte] = useState([])
   const [status, setStatus] = useState(null) // 'ok' | 'error' | null
   const [laden, setLaden] = useState(false)
@@ -187,6 +195,7 @@ export default function Haushaltsbuch() {
   const geschaeftInputRef = useRef(null)
   const geschaeftDropdownRef = useRef(null)
   const kameraRef = useRef(null)
+  const formKameraRef = useRef(null)
   const focusNeuIdx = useRef(null)
   const idCounter = useRef(0)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
@@ -282,11 +291,70 @@ export default function Haushaltsbuch() {
     })
   }
 
+  // Ein neues Foto geht direkt in den Zuschneide-Dialog: man hat den Zettel noch
+  // in der Hand und kann sofort neu aufnehmen.
   const handleFoto = e => {
     const datei = e.target.files[0]
+    e.target.value = ''
     if (!datei) return
+    setZuschnittDialog({ quelle: datei, startZuschnitt: null, ziel: 'formular' })
+  }
+
+  const fotoSetzen = (datei, zuschnitt, vorschauUrl) => {
     setFoto(datei)
-    setFotoVorschau(URL.createObjectURL(datei))
+    setFotoZuschnitt(zuschnitt)
+    setFotoVorschau(vorschauUrl ?? URL.createObjectURL(datei))
+    setZuschnittDialog(null)
+  }
+
+  const fotoEntfernen = () => {
+    setFoto(null)
+    setFotoVorschau(null)
+    setFotoZuschnitt(null)
+  }
+
+  const galerieNeuLaden = async (eintragId) => {
+    const r = await belegeApi.listEintrag(eintragId)
+    setGalerie(g => (g && g.eintragId === eintragId ? { ...g, belege: r.data } : g))
+    if (editId === eintragId) setFormBelege(r.data)
+    setBildStand(Date.now())
+  }
+
+  // Ergebnis des Zuschneide-Dialogs, je nachdem woher er geöffnet wurde.
+  const zuschnittErgebnis = async (z, ergebnis) => {
+    const d = zuschnittDialog
+    if (!d) return
+    if (d.ziel === 'formular') {
+      fotoSetzen(ergebnis.datei, z, ergebnis.vorschauUrl)
+      return
+    }
+    setZuschnittDialog(null)
+    if (d.ziel === 'galerie-neu') {
+      await belegeApi.uploadEintrag(galerie.eintragId, ergebnis.datei, z)
+    } else {
+      await belegeApi.zuschnittSetzen(d.belegId, z)
+    }
+    await galerieNeuLaden(galerie.eintragId)
+    setOcrVorschau(null)
+    setOcrHinweis(null)
+  }
+
+  // Wegklicken: ein frisch aufgenommenes Foto gilt als „ganzes Foto“ – es wird
+  // nie still zugeschnitten. Beim Ändern eines vorhandenen Zuschnitts bleibt alles, wie es war.
+  const zuschnittSchliessen = ({ datei }) => {
+    const d = zuschnittDialog
+    if (d && !d.startZuschnitt && d.ziel !== 'galerie-beleg') {
+      zuschnittErgebnis(null, { datei })
+    } else {
+      setZuschnittDialog(null)
+    }
+  }
+
+  const zuschnittNeuAufnehmen = () => {
+    const ziel = zuschnittDialog?.ziel
+    setZuschnittDialog(null)
+    if (ziel === 'formular') formKameraRef.current?.click()
+    else kameraRef.current?.click()
   }
 
   const resetOcrState = () => {
@@ -297,12 +365,14 @@ export default function Haushaltsbuch() {
     setOcrRohtext('')
     setOcrRohtextAn(false)
     setOcrKategorieAlle('')
+    setOcrNachgedreht(false)
   }
 
   const resetForm = () => {
     setFormular(LEER)
     setFoto(null)
     setFotoVorschau(null)
+    setFotoZuschnitt(null)
     setEditId(null)
     setFormBelege([])
     setFormOcrAn(false)
@@ -322,6 +392,7 @@ export default function Haushaltsbuch() {
     })
     setFoto(null)
     setFotoVorschau(null)
+    setFotoZuschnitt(null)
     resetOcrState()
     setFormOcrAn(false)
     belegeApi.listEintrag(e.id).then(r => setFormBelege(r.data))
@@ -373,7 +444,7 @@ export default function Haushaltsbuch() {
       }
 
       if (foto) {
-        await belegeApi.uploadEintrag(eintragId, foto)
+        await belegeApi.uploadEintrag(eintragId, foto, fotoZuschnitt)
       }
 
       setStatus('ok')
@@ -422,6 +493,8 @@ export default function Haushaltsbuch() {
         eintragId,
         bekannteArtikel: r.data.bekannte_artikel || [],
       })
+      setOcrNachgedreht(!!r.data.zuschnitt_nachgedreht)
+      if (r.data.zuschnitt_nachgedreht) galerieNeuLaden(eintragId)
     } catch {
       setOcrFehler(true)
     } finally {
@@ -707,7 +780,7 @@ export default function Haushaltsbuch() {
                 <label className="btn btn-secondary btn-sm cursor-pointer">
                   Foto wählen / Kamera
                   <input
-                    ref={kameraRef}
+                    ref={formKameraRef}
                     type="file"
                     accept="image/*"
                     capture="environment"
@@ -716,20 +789,32 @@ export default function Haushaltsbuch() {
                   />
                 </label>
                 {foto && (
-                  <button
-                    type="button"
-                    className="text-xs text-red-500 hover:text-red-700"
-                    onClick={() => { setFoto(null); setFotoVorschau(null) }}
-                  >
-                    Foto entfernen
-                  </button>
+                  <>
+                    <span className={`badge self-start ${fotoZuschnitt ? 'badge-green' : 'badge-gray'}`}>
+                      {fotoZuschnitt ? 'zugeschnitten' : 'ganzes Foto'}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      onClick={() => setZuschnittDialog({ quelle: foto, startZuschnitt: fotoZuschnitt, ziel: 'formular' })}
+                    >
+                      Zuschnitt ändern
+                    </button>
+                    <button
+                      type="button"
+                      className="text-xs text-red-500 hover:text-red-700 self-start"
+                      onClick={fotoEntfernen}
+                    >
+                      Foto entfernen
+                    </button>
+                  </>
                 )}
               </div>
               {fotoVorschau && (
                 <img
                   src={fotoVorschau}
-                  alt="Vorschau"
-                  className="h-24 w-24 object-cover rounded border border-gray-200"
+                  alt={fotoZuschnitt ? 'Zugeschnittener Kassenzettel' : 'Vorschau'}
+                  className="h-32 w-24 object-contain bg-gray-100 rounded border border-gray-200"
                 />
               )}
             </div>
@@ -759,10 +844,10 @@ export default function Haushaltsbuch() {
                       {formBelege.map(b => (
                         <img
                           key={b.id}
-                          src={belegeApi.dateUrlEintrag(editId, b.id)}
+                          src={belegeApi.dateUrlEintrag(editId, b.id, { v: bildStand })}
                           alt={b.dateiname}
-                          className="h-20 w-20 object-cover rounded border border-gray-200 cursor-pointer hover:opacity-80"
-                          onClick={() => setZoomBeleg({ eintragId: editId, id: b.id, dateiname: b.dateiname })}
+                          className="h-20 w-20 object-contain bg-gray-100 rounded border border-gray-200 cursor-pointer hover:opacity-80"
+                          onClick={() => { setZoomOriginal(false); setZoomBeleg({ eintragId: editId, id: b.id, dateiname: b.dateiname, zuschnitt: b.zuschnitt }) }}
                         />
                       ))}
                     </div>
@@ -791,6 +876,12 @@ export default function Haushaltsbuch() {
                   {ocrHinweis && (
                     <div className="text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-2 text-sm">
                       {ocrHinweis.text}
+                    </div>
+                  )}
+
+                  {ocrNachgedreht && (
+                    <div className="text-blue-800 bg-blue-50 border border-blue-200 rounded px-3 py-2 text-sm">
+                      Der Zettel stand im Zuschnitt auf dem Kopf – der Zuschnitt wurde um 180° nachgedreht.
                     </div>
                   )}
 
@@ -994,13 +1085,30 @@ export default function Haushaltsbuch() {
           {galerie.belege.length === 0 && <p className="text-gray-400 text-sm">Keine Fotos vorhanden.</p>}
           <div className="grid grid-cols-3 gap-3">
             {galerie.belege.map(b => (
-              <div key={b.id} className="relative group">
+              <div key={b.id} className="relative group flex flex-col gap-1.5">
                 <img
-                  src={belegeApi.dateUrlEintrag(galerie.eintragId, b.id)}
+                  src={belegeApi.dateUrlEintrag(galerie.eintragId, b.id, { v: bildStand })}
                   alt={b.dateiname}
-                  className="w-full h-24 object-cover rounded border border-gray-200 cursor-pointer"
-                  onClick={() => setZoomBeleg({ eintragId: galerie.eintragId, id: b.id, dateiname: b.dateiname })}
+                  className="w-full h-32 object-contain bg-gray-100 rounded border border-gray-200 cursor-pointer"
+                  onClick={() => { setZoomOriginal(false); setZoomBeleg({ eintragId: galerie.eintragId, id: b.id, dateiname: b.dateiname, zuschnitt: b.zuschnitt }) }}
                 />
+                <div className="flex items-center justify-between gap-1">
+                  <span className={`badge ${b.zuschnitt ? 'badge-green' : 'badge-gray'}`}>
+                    {b.zuschnitt ? 'zugeschnitten' : 'ganzes Foto'}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    onClick={() => setZuschnittDialog({
+                      quelle: belegeApi.dateUrlEintrag(galerie.eintragId, b.id, { original: true, v: bildStand }),
+                      startZuschnitt: b.zuschnitt,
+                      ziel: 'galerie-beleg',
+                      belegId: b.id,
+                    })}
+                  >
+                    Zuschnitt
+                  </button>
+                </div>
                 <button
                   type="button"
                   className="absolute -top-1.5 -right-1.5 bg-red-500 text-white rounded-full w-5 h-5 text-xs leading-none opacity-0 group-hover:opacity-100 transition-opacity"
@@ -1020,14 +1128,11 @@ export default function Haushaltsbuch() {
                 accept="image/*"
                 capture="environment"
                 className="hidden"
-                onChange={async e => {
+                onChange={e => {
                   const datei = e.target.files[0]
+                  e.target.value = ''
                   if (!datei) return
-                  await belegeApi.uploadEintrag(galerie.eintragId, datei)
-                  const r = await belegeApi.listEintrag(galerie.eintragId)
-                  setGalerie({ eintragId: galerie.eintragId, belege: r.data })
-                  setOcrVorschau(null)
-                  setOcrHinweis(null)
+                  setZuschnittDialog({ quelle: datei, startZuschnitt: null, ziel: 'galerie-neu' })
                 }}
               />
             </label>
@@ -1056,6 +1161,12 @@ export default function Haushaltsbuch() {
                   Neues Foto
                 </button>
               )}
+            </div>
+          )}
+
+          {ocrNachgedreht && (
+            <div className="text-blue-800 bg-blue-50 border border-blue-200 rounded px-3 py-2 text-sm mt-3">
+              Der Zettel stand im Zuschnitt auf dem Kopf – der Zuschnitt wurde um 180° nachgedreht.
             </div>
           )}
 
@@ -1202,14 +1313,45 @@ export default function Haushaltsbuch() {
         </Modal>
       )}
 
+      {zuschnittDialog && (
+        <BelegZuschnitt
+          quelle={zuschnittDialog.quelle}
+          startZuschnitt={zuschnittDialog.startZuschnitt}
+          onUebernehmen={({ zuschnitt, vorschauUrl, datei }) => zuschnittErgebnis(zuschnitt, { datei, vorschauUrl })}
+          onGanzesFoto={({ datei }) => zuschnittErgebnis(null, { datei })}
+          onNeuAufnehmen={zuschnittDialog.ziel === 'galerie-beleg' ? undefined : zuschnittNeuAufnehmen}
+          onSchliessen={zuschnittSchliessen}
+        />
+      )}
+
       {/* Vollbild-Zoom */}
       {zoomBeleg && (
         <div className="fixed inset-0 bg-black/90 flex items-center justify-center z-[60] p-4" onClick={() => setZoomBeleg(null)}>
           <img
-            src={belegeApi.dateUrlEintrag(zoomBeleg.eintragId, zoomBeleg.id)}
+            src={belegeApi.dateUrlEintrag(zoomBeleg.eintragId, zoomBeleg.id, { original: zoomOriginal, v: bildStand })}
             alt={zoomBeleg.dateiname}
             className="max-w-full max-h-full object-contain"
           />
+          {zoomBeleg.zuschnitt && (
+            <div
+              role="group"
+              aria-label="Ansicht"
+              className="absolute top-4 left-4 inline-flex rounded overflow-hidden border border-gray-500"
+              onClick={e => e.stopPropagation()}
+            >
+              {[['Zuschnitt', false], ['Original', true]].map(([text, original]) => (
+                <button
+                  key={text}
+                  type="button"
+                  aria-pressed={zoomOriginal === original}
+                  className={`px-3 py-2 text-sm font-medium ${zoomOriginal === original ? 'bg-blue-600 text-white' : 'bg-white text-gray-700'}`}
+                  onClick={() => setZoomOriginal(original)}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          )}
           <button
             onClick={() => setZoomBeleg(null)}
             className="absolute top-4 right-4 text-white text-2xl"

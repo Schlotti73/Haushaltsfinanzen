@@ -96,6 +96,29 @@ function Haushaltsbuch() {
         Vorschaubild, damit du prüfen kannst, ob die Erkennung sauber war.
       </p>
       <p>
+        <span className="font-medium">Kassenzettel zuschneiden:</span> Direkt nach der Aufnahme
+        schlägt die App vor, wo der Zettel im Foto liegt, und zeigt dir vier Ecken. Zieh sie auf
+        die Zettelkanten – beim Ziehen hilft eine Lupe, weil der Finger die Ecke sonst verdeckt.
+        Liegt der Zettel auf einem hellen Tisch, findet die App ihn oft nicht und legt nur einen
+        Rahmen über das ganze Foto; dann setzt du die Ecken selbst. Mit „↻“ drehst du das
+        Ergebnis, die markierte Kante wird oben. Ein schräg fotografierter Zettel wird dabei
+        gerade gerückt.
+      </p>
+      <HilfeFlow>
+        <HilfeKasten titel="Foto" wert="mit Tischplatte" />
+        <HilfeSchritt label="Vorschlag" titel="Ecken" wert="ziehen, drehen" />
+        <HilfeSchritt label="Übernehmen" titel="Zuschnitt" wert="nur der Zettel" ton="gruen" />
+      </HilfeFlow>
+      <p>
+        Gespeichert wird nur ein Zuschnitt, den du gesehen und mit „Übernehmen“ bestätigt hast.
+        „Ganzes Foto“ und das Schließen des Dialogs speichern das Foto ohne Zuschnitt. Das
+        Originalfoto bleibt in jedem Fall erhalten: In der Großansicht schaltest du zwischen
+        Zuschnitt und Original um, und über „Zuschnitt“ in den Fotos eines Eintrags lässt sich
+        jeder Zuschnitt später ändern oder zurücknehmen – auch bei älteren Fotos. Die
+        Texterkennung liest den bestätigten Zuschnitt. Stellt sie fest, dass der Zettel auf dem
+        Kopf steht, dreht sie den Zuschnitt um, außer du hast selbst gedreht.
+      </p>
+      <p>
         <span className="font-medium">Abgleich mit dem Kontoauszug:</span> Jeder Einkauf steht genau
         einmal in den Buchungen. Bis der Kontoauszug da ist, legt das Haushaltsbuch dafür eine
         Platzhalter-Buchung an. Bei Karten- und Kontozahlung kommt die echte Bank-Buchung später

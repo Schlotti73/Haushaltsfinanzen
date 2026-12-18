@@ -18,6 +18,19 @@ findet das Skript den Abschnitt nicht.
 Versionen bis v0.6.1 stehen als Releases im archivierten
 [Paket-Repository](https://github.com/Schlotti73/Haushaltsfinanz-Releases/releases).
 
+## v0.12.0 — 2026-12-18
+
+**Kassenzettel zuschneiden.** Nach dem Fotografieren eines Kassenzettels im
+Haushaltsbuch schlägt die App vor, wo der Zettel im Bild liegt. Die vier Ecken
+lassen sich mit einer Lupe auf die Kanten ziehen, das Ergebnis lässt sich
+drehen, und ein schräg aufgenommener Zettel wird gerade gerückt. Gespeichert
+und angezeigt wird dann nur noch der Zettel ohne Tischplatte. Das Originalfoto
+bleibt erhalten: In der Großansicht lässt sich auf das Original umschalten, und
+jeder Zuschnitt, auch bei älteren Fotos, kann später geändert oder
+zurückgenommen werden. Die Texterkennung liest den bestätigten Zuschnitt und
+stellt einen auf dem Kopf stehenden Zettel selbst richtig herum. Auf dunklem
+oder grauem Untergrund findet sie den Zettel jetzt genauer als bisher.
+
 ## v0.11.1 — 2026-12-13
 
 **Auswahlliste auf dem Handy mit Abstand zum Rand.** Die Liste, die sich auf
