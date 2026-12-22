@@ -140,6 +140,47 @@ function fmt(n) {
   return new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n)
 }
 
+// Preisfelder zusammenhalten: Einzelpreis und Menge ziehen den Gesamtpreis nach.
+function aenderePosition(p, k, v) {
+  const updated = { ...p, [k]: v }
+  if (k === 'einzelpreis') {
+    const ep = Number(v)
+    const m = Number(p.menge) || 1
+    if (ep > 0 && m > 0)
+      updated.gesamtpreis = String(Math.round(ep * m * 100) / 100)
+  } else if (k === 'menge') {
+    const newMenge = Number(v) || 1
+    const hasEP = p.einzelpreis !== '' && p.einzelpreis != null && Number(p.einzelpreis) > 0
+    const prevMengeWar1 = (Number(p.menge) || 1) === 1
+    const ep = hasEP
+      ? Number(p.einzelpreis)
+      : prevMengeWar1 && p.gesamtpreis !== '' ? Number(p.gesamtpreis) : null
+    if (ep !== null && ep > 0) {
+      if (!hasEP) updated.einzelpreis = String(ep)
+      updated.gesamtpreis = String(Math.round(ep * newMenge * 100) / 100)
+    }
+  }
+  return updated
+}
+
+// Vergleicht die ausgewählten Artikel mit der Belegsumme: fehlende oder falsch
+// gelesene Zeilen fallen sonst erst auf, wenn man den Zettel nachrechnet.
+function OcrSummenHinweis({ positionen, belegsumme }) {
+  const summe = positionen.filter(p => p.ausgewaehlt).reduce((s, p) => s + (Number(p.gesamtpreis) || 0), 0)
+  const soll = Number(belegsumme) || 0
+  if (!soll || positionen.length === 0) return null
+  const differenz = Math.round((soll - summe) * 100) / 100
+  if (Math.abs(differenz) < 0.005) {
+    return <div className="text-xs text-green-700">Artikelsumme {fmt(summe)} stimmt mit dem Beleg überein.</div>
+  }
+  return (
+    <div className="text-xs text-amber-600" role="status">
+      Artikelsumme {fmt(summe)}, Beleg {fmt(soll)}: {fmt(Math.abs(differenz))} {differenz > 0 ? 'zu wenig' : 'zu viel'}.
+      {' '}Bitte prüfen, ob Artikel fehlen oder Preise falsch gelesen wurden.
+    </div>
+  )
+}
+
 const LEERE_POSITION = { bezeichnung: '', menge: 1, einzelpreis: '', gesamtpreis: '', kategorie_id: '' }
 
 const LEER = {
@@ -261,25 +302,7 @@ export default function Haushaltsbuch() {
     setFormular(prev => {
       const positionen = prev.positionen.map((p, i) => {
         if (i !== idx) return p
-        const updated = { ...p, [k]: v }
-        if (k === 'einzelpreis') {
-          const ep = Number(v)
-          const m = Number(p.menge) || 1
-          if (ep > 0 && m > 0)
-            updated.gesamtpreis = String(Math.round(ep * m * 100) / 100)
-        } else if (k === 'menge') {
-          const newMenge = Number(v) || 1
-          const hasEP = p.einzelpreis !== '' && p.einzelpreis != null && Number(p.einzelpreis) > 0
-          const prevMengeWar1 = (Number(p.menge) || 1) === 1
-          const ep = hasEP
-            ? Number(p.einzelpreis)
-            : prevMengeWar1 && p.gesamtpreis !== '' ? Number(p.gesamtpreis) : null
-          if (ep !== null && ep > 0) {
-            if (!hasEP) updated.einzelpreis = String(ep)
-            updated.gesamtpreis = String(Math.round(ep * newMenge * 100) / 100)
-          }
-        }
-        return updated
+        return aenderePosition(p, k, v)
       })
       return { ...prev, positionen }
     })
@@ -397,7 +420,13 @@ export default function Haushaltsbuch() {
       bezahlart: e.bezahlart,
       konto_id: e.konto_id ?? '',
       notiz: e.notiz ?? '',
-      positionen: e.positionen.map(p => ({ ...p, kategorie_id: p.kategorie_id ?? '', _id: ++idCounter.current })),
+      positionen: e.positionen.map(p => ({
+        ...p,
+        // Ältere Einträge tragen 0 statt „kein Einzelpreis“ – dann gilt der Gesamtpreis.
+        einzelpreis: Number(p.einzelpreis) === 0 ? null : p.einzelpreis,
+        kategorie_id: p.kategorie_id ?? '',
+        _id: ++idCounter.current,
+      })),
     })
     setFoto(null)
     setFotoVorschau(null)
@@ -426,7 +455,7 @@ export default function Haushaltsbuch() {
         .map(p => ({
           bezeichnung: p.bezeichnung,
           menge: Number(p.menge) || 1,
-          einzelpreis: p.einzelpreis !== '' ? Number(p.einzelpreis) : null,
+          einzelpreis: p.einzelpreis !== '' && p.einzelpreis != null ? Number(p.einzelpreis) : null,
           gesamtpreis: Number(p.gesamtpreis) || 0,
           kategorie_id: p.kategorie_id ? Number(p.kategorie_id) : null,
           ocr_bezeichnung: p.ocr_bezeichnung || null,
@@ -501,6 +530,7 @@ export default function Haushaltsbuch() {
         hatVorschau: r.data.hat_vorschau,
         eintragId,
         bekannteArtikel: r.data.bekannte_artikel || [],
+        betragGesamt: r.data.betrag_gesamt,
       })
       setOcrNachgedreht(!!r.data.zuschnitt_nachgedreht)
       if (r.data.zuschnitt_nachgedreht) galerieNeuLaden(eintragId)
@@ -513,7 +543,7 @@ export default function Haushaltsbuch() {
 
   // Heuristik: Preis am Zeilenende extrahieren (z.B. "Bio Milch 1,15 A")
   const fuegeRohtextZeileHinzu = (zeile) => {
-    const preisMatch = zeile.match(/(\d{1,3}(?:[.,]\d{3})*[.,]\d{2})\s*[€e]?\s*[A-Z1-9]?\s*$/)
+    const preisMatch = zeile.match(/(\d{1,3}(?:[.,]\d{3})*[.,]\d{2})\s*[€e]?\s*(?:[*+]\s*)?(?:[A-Z1-9][WHUwu]?)?\s*$/)
     const gesamtpreis = preisMatch ? parseFloat(preisMatch[1].replace('.', '').replace(',', '.')) : ''
     const bezeichnung = preisMatch
       ? zeile.slice(0, preisMatch.index).trim().replace(/^[-*\s]+|[-*\s]+$/g, '')
@@ -526,7 +556,7 @@ export default function Haushaltsbuch() {
   }
 
   const setOcrPosition = (idx, k, v) => {
-    setOcrVorschau(prev => prev.map((p, i) => i === idx ? { ...p, [k]: v } : p))
+    setOcrVorschau(prev => prev.map((p, i) => i === idx ? aenderePosition(p, k, v) : p))
   }
 
   const setOcrKategorieFuerAlle = (kategorieId) => {
@@ -973,6 +1003,7 @@ export default function Haushaltsbuch() {
                           </div>
                         ))}
                       </div>
+                      <OcrSummenHinweis positionen={ocrVorschau} belegsumme={formular.betrag_gesamt} />
                       <div className="flex gap-2">
                         <button type="button" className="btn-primary btn-sm" onClick={ocrUebernehmen}>
                           Ausgewählte übernehmen
@@ -1275,6 +1306,9 @@ export default function Haushaltsbuch() {
                     </div>
                   </div>
                 ))}
+              </div>
+              <div className="mt-2">
+                <OcrSummenHinweis positionen={ocrVorschau} belegsumme={ocrInfo?.betragGesamt} />
               </div>
               {ocrVorschau.length > 0 && (
                 <div className="flex gap-2 mt-3">

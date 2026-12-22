@@ -562,6 +562,7 @@ def ocr_vorschau(eintrag_id: int, db: Session = Depends(get_db), _=Depends(get_c
         hat_vorschau=vorschau_pfad.exists(),
         bekannte_artikel=_bekannte_artikel(db, eintrag.geschaeft_id),
         zuschnitt_nachgedreht=zuschnitt_nachgedreht,
+        betrag_gesamt=eintrag.betrag_gesamt,
     )
 
 

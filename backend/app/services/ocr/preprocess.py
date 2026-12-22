@@ -32,7 +32,6 @@ einfache Direkt-OCR zurückgefallen.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -43,6 +42,9 @@ import pytesseract
 # Setzt tesseract_cmd und TESSDATA_PREFIX - siehe dort, warum der
 # Sprachdaten-Ordner nicht als --tessdata-dir mitgegeben wird.
 from app.services.ocr.tess import KONFIGURATION
+# Preiszeile als Qualitätsmaß: dasselbe Muster wie im Parser, sonst gewinnt eine
+# Variante, deren Zeilen er verwirft.
+from app.services.ocr.parser import PREIS as _PREIS
 
 try:  # OpenCV ist optional – ohne es greift der Direkt-OCR-Fallback
     import cv2
@@ -51,8 +53,6 @@ except ImportError:  # pragma: no cover
 
 # Auflösung, bei der Thermobelege am zuverlässigsten erkannt werden (Tuning-Ergebnis).
 _ZIELBREITE = 1000
-# Preiszeile als Qualitätsmaß: Betrag (+ optional MwSt-Schlüssel) am Zeilenende.
-_PREIS = re.compile(r"\d{1,3}(?:[.,]\d{3})*[.,]\d{2}\s*[€e]?\s*[A-Z1-9]?\s*$")
 
 
 @dataclass

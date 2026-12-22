@@ -16,8 +16,18 @@ import re
 from dataclasses import dataclass, field
 from typing import Optional, Pattern
 
-# Preis mit optionalem MwSt-Schlüssel (Buchstabe A-Z oder Ziffer 1-9) am Ende
-_PREIS = re.compile(r"(\d{1,3}(?:[.,]\d{3})*[.,]\d{2})\s*[€e]?\s*([A-Z1-9])?\s*$")
+# Preis mit optionalem MwSt-Schlüssel (Buchstabe A-Z oder Ziffer 1-9) am Ende.
+# Edeka setzt vor den Schlüssel teils einen Stern ("14,99*B", oft als "+" gelesen)
+# und hängt teils ein W an ("2,49 AW", gelesen auch als "Au" oder "AH"). Nur diese
+# Zeichen sind erlaubt, sonst gälte auch "0,55 KG" als Preis.
+PREIS = re.compile(
+    r"(\d{1,3}(?:[.,]\d{3})*[.,]\d{2})\s*[€e]?\s*(?:[*+]\s*)?(?:([A-Z1-9])[WHUwu]?)?\s*$"
+)
+# Preis mit einer zu viel gelesenen Nachkommastelle ("3,556 A"). Gilt nur mit
+# Schlüssel dahinter, sonst wäre auch ein Gewicht ("0,168") ein Preis.
+_PREIS_DREISTELLIG = re.compile(r"(\d{1,3},\d{2})\d\s*(?:[*+]\s*)?([A-Z])[WHUwu]?\s*$")
+# Menge hinter dem Artikel: "Tomaten 0,59 € x 2" (das € wird auch als "€Ee" gelesen)
+_MENGE_SUFFIX = re.compile(r"^(.*[^\W\d_].*?)\s+(\d{1,3}[.,]\d{2})\d?\s*[€eE]{0,3}\s*[xX]\s*(\d{1,3})$")
 _MENGE_PRAEFIX = re.compile(r"^(\d+(?:[.,]\d+)?)\s*[xX]\s*(.+)$")
 # MwSt-Tabellenzeile: optionaler Schlüssel, dann Prozentsatz (z.B. "A 7,00%" oder "7,00%")
 _MWST_ZEILE = re.compile(r"^(?:([A-Z1-9])\s+)?(\d{1,2}[.,]\d{2})\s*%")
@@ -25,12 +35,17 @@ _MWST_ZEILE = re.compile(r"^(?:([A-Z1-9])\s+)?(\d{1,2}[.,]\d{2})\s*%")
 _PREIS_BEZEICHNUNG = re.compile(r"^\d+[.,]\d{1,2}$")
 
 _SKIP_KEYWORDS = (
-    "summe", "gesamt", "total", "zu zahlen", "bar", "ec-cash", "ec cash",
-    "kartenzahlung", "rückgeld", "ruckgeld", "mwst", "ust", "steuer",
+    "summe", "gesamt", "total", "zu zahlen", "ec-cash", "ec cash",
+    "kartenzahlung", "rückgeld", "ruckgeld", "mwst", "steuer",
     "geg.", "gegeben", "zwischensumme", "anzahl artikel", "posten",
     "kassenbon", "bon-nr", "bon nr", "datum", "uhrzeit", "kunden", "filiale",
-    "terminal", "beleg-nr", "beleg nr", "tse", "danke", "wiedersehen",
+    "terminal", "beleg-nr", "beleg nr", "danke", "wiedersehen",
     "eur ", "girocard", "genehmigungs",
+)
+# Kurze Begriffe nur als ganzes Wort: als Teilstring träfen sie auch Artikel
+# ("ust" in "Bustier", "bar" in "Rhabarber").
+_SKIP_WOERTER = re.compile(
+    r"(?<![a-zäöüß])(?:bar(?:geld|zahlung)?|ust(?:id)?|tse)(?![a-zäöüß])"
 )
 
 
@@ -65,7 +80,7 @@ def _ist_skip_zeile(zeile: str, skip_keywords: tuple[str, ...]) -> bool:
     if _MWST_ZEILE.match(zeile.strip()):
         return True  # MwSt-Aufschlüsselungstabelle am Bonende
     klein = zeile.lower()
-    return any(kw in klein for kw in skip_keywords)
+    return bool(_SKIP_WOERTER.search(klein)) or any(kw in klein for kw in skip_keywords)
 
 
 def _parse_mwst_tabelle(zeilen: list[str]) -> dict[str, float]:
@@ -120,7 +135,8 @@ def parse_kassenzettel(rohtext: str, profil: Optional[MusterProfil] = None) -> l
     mwst_map = _parse_mwst_tabelle(alle_zeilen)  # Tabelle steht im (ggf. abgeschnittenen) Footer
 
     skip_keywords = profil._alle_skip() if profil else _SKIP_KEYWORDS
-    preis_regex = (profil.preis_regex if profil and profil.preis_regex else _PREIS)
+    eigenes_regex = profil.preis_regex if profil else None
+    preis_regex = eigenes_regex or PREIS
 
     kandidaten: list[dict] = []
     for zeile in _artikelbereich(alle_zeilen, profil):
@@ -131,6 +147,10 @@ def parse_kassenzettel(rohtext: str, profil: Optional[MusterProfil] = None) -> l
             continue
 
         preis_match = preis_regex.search(zeile)
+        dreistellig = False
+        if not preis_match and not eigenes_regex:
+            preis_match = _PREIS_DREISTELLIG.search(zeile)
+            dreistellig = preis_match is not None
         if not preis_match:
             continue
         gesamtpreis = _zu_float(preis_match.group(1))
@@ -144,6 +164,16 @@ def parse_kassenzettel(rohtext: str, profil: Optional[MusterProfil] = None) -> l
             menge = _zu_float(menge_match.group(1))
             rest = menge_match.group(2).strip()
             if menge:
+                einzelpreis = round(gesamtpreis / menge, 2)
+        elif suffix_match := _MENGE_SUFFIX.match(rest.rstrip(" ,.‚'")):
+            anzahl = int(suffix_match.group(3))
+            if anzahl:
+                rest = suffix_match.group(1)
+                menge = float(anzahl)
+                laut_menge = round(_zu_float(suffix_match.group(2)) * anzahl, 2)
+                # Bei unsicher gelesenem Betrag gilt Einzelpreis × Menge, wenn es passt
+                if dreistellig and abs(laut_menge - gesamtpreis) <= 0.02:
+                    gesamtpreis = laut_menge
                 einzelpreis = round(gesamtpreis / menge, 2)
 
         bezeichnung = rest.strip(" -*").title()

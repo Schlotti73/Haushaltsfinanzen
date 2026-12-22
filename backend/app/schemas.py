@@ -721,6 +721,8 @@ class HaushaltsbuchOcrVorschau(BaseModel):
     bekannte_artikel: List[str] = []
     # Der bestätigte Zuschnitt stand auf dem Kopf und wurde um 180° nachgedreht.
     zuschnitt_nachgedreht: bool = False
+    # Belegsumme des Eintrags, zum Vergleich mit der Summe der erkannten Artikel.
+    betrag_gesamt: Optional[float] = None
 
 
 class HaushaltsbuchEintragUpdate(BaseModel):

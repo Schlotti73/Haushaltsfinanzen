@@ -18,6 +18,22 @@ findet das Skript den Abschnitt nicht.
 Versionen bis v0.6.1 stehen als Releases im archivierten
 [Paket-Repository](https://github.com/Schlotti73/Haushaltsfinanz-Releases/releases).
 
+## v0.12.3 — 2026-12-22
+
+**Mehr Artikel vom Kassenzettel.** Die Texterkennung übersprang Zeilen, bei
+denen hinter dem Preis mehr als ein einzelner Steuerbuchstabe steht, etwa
+„14,99*B“ oder „2,49 AW“ bei Edeka. Sie werden jetzt übernommen, ebenso Mengen
+wie „0,59 € x 2“. Artikel, in deren Namen zufällig „ust“ oder „bar“ vorkommt,
+fallen nicht mehr weg.
+
+**Hinweis bei abweichender Summe.** Unter den erkannten Artikeln steht jetzt, ob
+ihre Summe zum Betrag des Belegs passt. So fällt auf, wenn ein Artikel fehlt oder
+ein Preis falsch gelesen wurde.
+
+**Preise bleiben erhalten.** Beim erneuten Öffnen eines Eintrags stand bei vielen
+Artikeln 0 statt des Preises. Auch bestehende Einträge zeigen den Preis jetzt
+wieder richtig. Ein in der Vorschau korrigierter Preis wird außerdem mitgespeichert.
+
 ## v0.12.2 — 2026-12-22
 
 **Besser lesbare Knöpfe im dunklen Design.** Auf blauen und roten

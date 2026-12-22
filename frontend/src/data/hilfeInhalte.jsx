@@ -93,7 +93,10 @@ function Haushaltsbuch() {
       </HilfeFlow>
       <p>
         Die App zeigt zusätzlich eine kurze Qualitäts-Info und einen Link zum verarbeiteten
-        Vorschaubild, damit du prüfen kannst, ob die Erkennung sauber war.
+        Vorschaubild, damit du prüfen kannst, ob die Erkennung sauber war. Unter den erkannten
+        Artikeln steht außerdem, ob ihre Summe zum Betrag des Belegs passt. Weicht sie ab, fehlt
+        ein Artikel oder ein Preis wurde falsch gelesen – korrigierst du ihn, rechnet der Hinweis
+        sofort mit.
       </p>
       <p>
         <span className="font-medium">Kassenzettel zuschneiden:</span> Direkt nach der Aufnahme
