@@ -18,6 +18,14 @@ findet das Skript den Abschnitt nicht.
 Versionen bis v0.6.1 stehen als Releases im archivierten
 [Paket-Repository](https://github.com/Schlotti73/Haushaltsfinanz-Releases/releases).
 
+## v0.12.2 — 2026-12-22
+
+**Besser lesbare Knöpfe im dunklen Design.** Auf blauen und roten
+Schaltflächen stand im dunklen Design dunkle Schrift, die sich vom Blau und
+Rot schlecht abhob. Sie ist jetzt weiß, ebenso auf den blau markierten
+Umschaltern, etwa bei der Monatsauswahl oder den Filtern. Im hellen Design
+ändert sich nichts.
+
 ## v0.12.1 — 2026-12-22
 
 **Artikelliste im Haushaltsbuch auf dem Handy.** Die Artikel eines Einkaufs

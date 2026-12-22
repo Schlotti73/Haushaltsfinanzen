@@ -174,6 +174,14 @@
 .navflaeche .menue-zeile.ziel { box-shadow: inset 0 2px 0 #3b82f6; }
 .navflaeche .border-gray-600 { border-color: #4b5563; }
 
+/* Schrift auf kraeftigen Farbflaechen (blaue und rote Knoepfe, aktive
+   Umschalter). text-white ist --flaeche und waere im Dunkelmodus dunkel -
+   auf Blau/Rot schlechter lesbar als Weiss. Auf grauen Flaechen (bg-gray-700/
+   900, im Dunkeln hell) bleibt die dunkle Schrift richtig, darum nur hier. */
+.dark :is(.btn-primary, .btn-danger),
+.dark .text-white:is(.bg-blue-500, .bg-blue-600, .bg-blue-700,
+                     .bg-red-500, .bg-red-600, .bg-red-700) { color: #ffffff; }
+
 @layer base {
   /* html mit eigenem Hintergrund: sonst blitzt beim Laden und beim Ueberscrollen
      die weisse Browserflaeche durch, auch wenn body laengst dunkel ist. */
