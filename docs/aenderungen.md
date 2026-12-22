@@ -18,6 +18,17 @@ findet das Skript den Abschnitt nicht.
 Versionen bis v0.6.1 stehen als Releases im archivierten
 [Paket-Repository](https://github.com/Schlotti73/Haushaltsfinanz-Releases/releases).
 
+## v0.12.4 — 2026-12-22
+
+**Artikelpreise auch ohne Neuladen richtig.** War die Seite beim Update auf
+v0.12.3 noch im Browser geöffnet, speicherte sie im Haushaltsbuch weiterhin 0 als
+Einzelpreis. Das fängt jetzt der Server ab, und bereits so gespeicherte Artikel
+zeigen wieder ihren Preis.
+
+**Nach einem Update genügt normales Neuladen.** Der Browser fragt die Startseite
+jetzt immer frisch ab, statt eine alte Fassung aus seinem Zwischenspeicher zu
+zeigen.
+
 ## v0.12.3 — 2026-12-22
 
 **Mehr Artikel vom Kassenzettel.** Die Texterkennung übersprang Zeilen, bei

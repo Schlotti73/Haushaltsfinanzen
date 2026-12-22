@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 
 # ── Hilfsbasis ─────────────────────────────────────────────────────────────
@@ -589,7 +589,21 @@ class GeschaeftUpdate(BaseModel):
 
 
 # ── Haushaltsbuch-Einträge (Phase 8) ─────────────────────────────────────────
-class HaushaltsbuchPositionOut(OrmBase):
+class _EinzelpreisLeerStattNull(BaseModel):
+    """Einzelpreis 0 bei vorhandenem Gesamtpreis heißt „nicht erfasst“.
+
+    Ältere Oberflächen (auch ein nach dem Update nicht neu geladener Browser-Tab)
+    speichern 0 statt leer und zeigen beim Öffnen dann 0 statt des Gesamtpreises.
+    Beim Lesen bereinigt das den Altbestand, beim Schreiben neue Einträge."""
+
+    @model_validator(mode="after")
+    def _einzelpreis_leer(self):
+        if self.einzelpreis == 0 and self.gesamtpreis:
+            self.einzelpreis = None
+        return self
+
+
+class HaushaltsbuchPositionOut(OrmBase, _EinzelpreisLeerStattNull):
     id: int
     bezeichnung: str
     menge: float
@@ -598,7 +612,7 @@ class HaushaltsbuchPositionOut(OrmBase):
     kategorie_id: Optional[int]
 
 
-class HaushaltsbuchPositionCreate(BaseModel):
+class HaushaltsbuchPositionCreate(_EinzelpreisLeerStattNull):
     bezeichnung: str
     menge: float = 1
     einzelpreis: Optional[float] = None

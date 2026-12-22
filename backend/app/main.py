@@ -127,6 +127,10 @@ if _FRONTEND_DIST.is_dir():
     def spa_fallback(full_path: str):
         # Statische Dateien direkt ausliefern (z.B. manifest.json, favicon.ico)
         candidate = _FRONTEND_DIST / full_path
-        if candidate.is_file():
+        if candidate.is_file() and candidate.name != "index.html":
             return FileResponse(str(candidate))
-        return FileResponse(str(_FRONTEND_DIST / "index.html"))
+        # Immer beim Server nachfragen: index.html nennt die Dateinamen des Builds.
+        # Aus dem Browser-Cache liefe nach einem Update die alte Oberflaeche weiter.
+        return FileResponse(
+            str(_FRONTEND_DIST / "index.html"), headers={"Cache-Control": "no-cache"}
+        )
