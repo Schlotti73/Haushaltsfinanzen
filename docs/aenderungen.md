@@ -18,6 +18,16 @@ findet das Skript den Abschnitt nicht.
 Versionen bis v0.6.1 stehen als Releases im archivierten
 [Paket-Repository](https://github.com/Schlotti73/Haushaltsfinanz-Releases/releases).
 
+## v0.12.1 — 2026-12-22
+
+**Artikelliste im Haushaltsbuch auf dem Handy.** Die Artikel eines Einkaufs
+passten auf dem Handy nicht in eine Zeile und ragten über den Bildschirmrand.
+Jetzt steht die Bezeichnung oben in voller Breite, Menge, Preis und Kategorie
+darunter. Für Menge und Preis öffnet sich der Ziffernblock, und das Umsortieren
+per Griff scrollt nicht mehr versehentlich die Seite. Dasselbe gilt für die
+Liste der erkannten Artikel nach der Texterkennung. Am Computer bleibt alles
+in einer Zeile.
+
 ## v0.12.0 — 2026-12-18
 
 **Kassenzettel zuschneiden.** Nach dem Fotografieren eines Kassenzettels im

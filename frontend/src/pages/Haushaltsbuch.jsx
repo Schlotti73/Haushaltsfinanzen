@@ -23,7 +23,7 @@ import { kontoOptionen } from '../kontoOptionen'
 // Kombobox mit früher erfassten Artikel-Bezeichnungen (gleiches Muster wie das
 // Geschäft-Feld) + Hinweis/Rückgängig, falls die OCR-Bezeichnung automatisch
 // korrigiert wurde (gelernte Korrektur oder Fuzzy-Treffer, siehe Backend).
-function ArtikelBezeichnungFeld({ value, onChange, vorschlaege = [], className, placeholder = 'Bezeichnung', inputRef, ocrBezeichnung, onRevert }) {
+function ArtikelBezeichnungFeld({ value, onChange, vorschlaege = [], className, wrapperClassName = 'flex-1 min-w-[8rem]', placeholder = 'Bezeichnung', inputRef, ocrBezeichnung, onRevert }) {
   const [offen, setOffen] = useState(false)
   const gefiltert = vorschlaege
     .filter(v => v.toLowerCase().includes((value || '').toLowerCase()))
@@ -31,7 +31,7 @@ function ArtikelBezeichnungFeld({ value, onChange, vorschlaege = [], className, 
   const automatischKorrigiert = ocrBezeichnung && ocrBezeichnung.trim().toLowerCase() !== (value || '').trim().toLowerCase()
 
   return (
-    <div className="flex-1 min-w-[8rem] relative">
+    <div className={`${wrapperClassName} relative`}>
       <input
         ref={inputRef}
         className={className}
@@ -76,10 +76,12 @@ function SortableArtikelZeile({ id, p, idx, kategorien, focusNeuIdx, setPosition
     opacity: isDragging ? 0.5 : 1,
   }
   return (
-    <div ref={setNodeRef} style={style} className={`flex gap-2 items-start rounded px-1 py-0.5 ${rowBg}`}>
+    // Handy: zwei Zeilen (Bezeichnung oben, Menge/EP/Kategorie darunter),
+    // ab sm eine Zeile. Griff und Löschknopf stehen außen und bleiben oben.
+    <div ref={setNodeRef} style={style} className={`flex gap-2 items-start rounded px-1 py-1 sm:py-0.5 ${rowBg}`}>
       <button
         type="button"
-        className="mt-1.5 cursor-grab text-gray-300 hover:text-gray-500 shrink-0"
+        className="mt-1.5 cursor-grab text-gray-300 hover:text-gray-500 shrink-0 touch-none"
         {...attributes}
         {...listeners}
         tabIndex={-1}
@@ -87,42 +89,49 @@ function SortableArtikelZeile({ id, p, idx, kategorien, focusNeuIdx, setPosition
       >
         ⠿
       </button>
-      <ArtikelBezeichnungFeld
-        inputRef={el => { if (focusNeuIdx.current === idx && el) { el.focus(); focusNeuIdx.current = null } }}
-        className={`input flex-1 ${rowBg}`}
-        placeholder="Bezeichnung"
-        value={p.bezeichnung}
-        onChange={v => setPosition(idx, 'bezeichnung', v)}
-        vorschlaege={vorschlaege}
-        ocrBezeichnung={p.ocr_bezeichnung}
-        onRevert={() => setPosition(idx, 'bezeichnung', p.ocr_bezeichnung)}
-      />
-      <input
-        className={`input w-16 ${rowBg}`}
-        type="number"
-        step="0.01"
-        placeholder="Menge"
-        value={p.menge}
-        onChange={e => setPosition(idx, 'menge', e.target.value)}
-      />
-      <input
-        className={`input w-24 ${rowBg}`}
-        type="number"
-        step="0.01"
-        placeholder="EP"
-        value={p.einzelpreis !== '' && p.einzelpreis != null ? p.einzelpreis : p.gesamtpreis}
-        onChange={e => setPosition(idx, 'einzelpreis', e.target.value)}
-      />
-      <KategorieSelect
-        kategorien={kategorien}
-        value={p.kategorie_id}
-        onChange={id => setPosition(idx, 'kategorie_id', id)}
-        placeholder="Kategorie"
-        className="w-32"
-        menuAlign="right"
-        rowBg={rowBg}
-      />
-      <button type="button" className="btn-danger btn-sm" onClick={() => removePosition(idx)}>×</button>
+      <div className="flex-1 min-w-0 flex flex-wrap sm:flex-nowrap gap-2 items-start">
+        <ArtikelBezeichnungFeld
+          inputRef={el => { if (focusNeuIdx.current === idx && el) { el.focus(); focusNeuIdx.current = null } }}
+          wrapperClassName="basis-full sm:basis-auto sm:flex-1 min-w-0"
+          className={`input w-full ${rowBg}`}
+          placeholder="Bezeichnung"
+          value={p.bezeichnung}
+          onChange={v => setPosition(idx, 'bezeichnung', v)}
+          vorschlaege={vorschlaege}
+          ocrBezeichnung={p.ocr_bezeichnung}
+          onRevert={() => setPosition(idx, 'bezeichnung', p.ocr_bezeichnung)}
+        />
+        <input
+          className={`input w-14 sm:w-16 shrink-0 ${rowBg}`}
+          type="number"
+          inputMode="decimal"
+          step="0.01"
+          placeholder="Menge"
+          aria-label="Menge"
+          value={p.menge}
+          onChange={e => setPosition(idx, 'menge', e.target.value)}
+        />
+        <input
+          className={`input w-20 sm:w-24 shrink-0 ${rowBg}`}
+          type="number"
+          inputMode="decimal"
+          step="0.01"
+          placeholder="EP"
+          aria-label="Einzelpreis"
+          value={p.einzelpreis !== '' && p.einzelpreis != null ? p.einzelpreis : p.gesamtpreis}
+          onChange={e => setPosition(idx, 'einzelpreis', e.target.value)}
+        />
+        <KategorieSelect
+          kategorien={kategorien}
+          value={p.kategorie_id}
+          onChange={id => setPosition(idx, 'kategorie_id', id)}
+          placeholder="Kategorie"
+          className="flex-1 min-w-0 sm:flex-none sm:w-32"
+          menuAlign="right"
+          rowBg={rowBg}
+        />
+      </div>
+      <button type="button" className="btn-danger btn-sm shrink-0" onClick={() => removePosition(idx)} aria-label="Artikel entfernen">×</button>
     </div>
   )
 }
@@ -906,7 +915,7 @@ export default function Haushaltsbuch() {
                   {/* Erkannte Artikel */}
                   {ocrVorschau && (
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-x-2">
                         <span className="text-sm font-medium text-gray-700">Erkannte Artikel ({ocrVorschau.filter(p => p.ausgewaehlt).length} ausgewählt)</span>
                         {ocrVorschau.length > 0 && (
                           <div className="mb-2 flex items-center gap-2">
@@ -923,38 +932,44 @@ export default function Haushaltsbuch() {
                       </div>
                       <div className="space-y-1">
                         {ocrVorschau.map((p, idx) => (
-                          <div key={idx} className="flex flex-wrap gap-2 items-center bg-white rounded border border-gray-100 px-2 py-1">
+                          <div key={idx} className="flex gap-2 items-start bg-white rounded border border-gray-100 px-2 py-1">
                             <input
                               type="checkbox"
-                              className="haken"
+                              className="haken mt-2 shrink-0"
                               checked={p.ausgewaehlt}
                               onChange={e => setOcrPosition(idx, 'ausgewaehlt', e.target.checked)}
+                              aria-label="Artikel übernehmen"
                             />
-                            <ArtikelBezeichnungFeld
-                              className="input flex-1 min-w-[8rem] text-sm"
-                              value={p.bezeichnung}
-                              onChange={v => setOcrPosition(idx, 'bezeichnung', v)}
-                              vorschlaege={ocrInfo?.bekannteArtikel || []}
-                              ocrBezeichnung={p.ocr_bezeichnung}
-                              onRevert={() => setOcrPosition(idx, 'bezeichnung', p.ocr_bezeichnung)}
-                            />
-                            <input className="input w-12 text-sm" type="number" step="0.01" value={p.menge} onChange={e => setOcrPosition(idx, 'menge', e.target.value)} />
-                            <input
-                              className="input w-20 text-sm"
-                              type="number"
-                              step="0.01"
-                              placeholder="EP"
-                              value={p.einzelpreis !== '' && p.einzelpreis != null ? p.einzelpreis : p.gesamtpreis}
-                              onChange={e => setOcrPosition(idx, 'einzelpreis', e.target.value)}
-                            />
-                            <KategorieSelect
-                              kategorien={kategorien}
-                              value={p.kategorie_id}
-                              onChange={id => setOcrPosition(idx, 'kategorie_id', id)}
-                              placeholder="Kat."
-                              className="w-28"
-                              menuAlign="right"
-                            />
+                            <div className="flex-1 min-w-0 flex flex-wrap sm:flex-nowrap gap-2 items-start">
+                              <ArtikelBezeichnungFeld
+                                wrapperClassName="basis-full sm:basis-auto sm:flex-1 min-w-0"
+                                className="input w-full text-sm"
+                                value={p.bezeichnung}
+                                onChange={v => setOcrPosition(idx, 'bezeichnung', v)}
+                                vorschlaege={ocrInfo?.bekannteArtikel || []}
+                                ocrBezeichnung={p.ocr_bezeichnung}
+                                onRevert={() => setOcrPosition(idx, 'bezeichnung', p.ocr_bezeichnung)}
+                              />
+                              <input className="input w-14 shrink-0 text-sm" type="number" inputMode="decimal" step="0.01" placeholder="Menge" aria-label="Menge" value={p.menge} onChange={e => setOcrPosition(idx, 'menge', e.target.value)} />
+                              <input
+                                className="input w-20 shrink-0 text-sm"
+                                type="number"
+                                inputMode="decimal"
+                                step="0.01"
+                                placeholder="EP"
+                                aria-label="Einzelpreis"
+                                value={p.einzelpreis !== '' && p.einzelpreis != null ? p.einzelpreis : p.gesamtpreis}
+                                onChange={e => setOcrPosition(idx, 'einzelpreis', e.target.value)}
+                              />
+                              <KategorieSelect
+                                kategorien={kategorien}
+                                value={p.kategorie_id}
+                                onChange={id => setOcrPosition(idx, 'kategorie_id', id)}
+                                placeholder="Kat."
+                                className="flex-1 min-w-0 sm:flex-none sm:w-28"
+                                menuAlign="right"
+                              />
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -1211,44 +1226,53 @@ export default function Haushaltsbuch() {
               )}
               <div className="space-y-2">
                 {ocrVorschau.map((p, idx) => (
-                  <div key={idx} className="flex gap-2 items-center">
+                  <div key={idx} className="flex gap-2 items-start">
                     <input
                       type="checkbox"
-                      className="haken"
+                      className="haken mt-2 shrink-0"
                       checked={p.ausgewaehlt}
                       onChange={e => setOcrPosition(idx, 'ausgewaehlt', e.target.checked)}
+                      aria-label="Artikel übernehmen"
                     />
-                    <ArtikelBezeichnungFeld
-                      className="input flex-1"
-                      value={p.bezeichnung}
-                      onChange={v => setOcrPosition(idx, 'bezeichnung', v)}
-                      vorschlaege={ocrInfo?.bekannteArtikel || []}
-                      ocrBezeichnung={p.ocr_bezeichnung}
-                      onRevert={() => setOcrPosition(idx, 'bezeichnung', p.ocr_bezeichnung)}
-                    />
-                    <input
-                      className="input w-16"
-                      type="number"
-                      step="0.01"
-                      value={p.menge}
-                      onChange={e => setOcrPosition(idx, 'menge', e.target.value)}
-                    />
-                    <input
-                      className="input w-24"
-                      type="number"
-                      step="0.01"
-                      placeholder="EP"
-                      value={p.einzelpreis !== '' && p.einzelpreis != null ? p.einzelpreis : p.gesamtpreis}
-                      onChange={e => setOcrPosition(idx, 'einzelpreis', e.target.value)}
-                    />
-                    <KategorieSelect
-                      kategorien={kategorien}
-                      value={p.kategorie_id}
-                      onChange={id => setOcrPosition(idx, 'kategorie_id', id)}
-                      placeholder="Kategorie"
-                      className="w-32"
-                      menuAlign="right"
-                    />
+                    <div className="flex-1 min-w-0 flex flex-wrap sm:flex-nowrap gap-2 items-start">
+                      <ArtikelBezeichnungFeld
+                        wrapperClassName="basis-full sm:basis-auto sm:flex-1 min-w-0"
+                        className="input w-full"
+                        value={p.bezeichnung}
+                        onChange={v => setOcrPosition(idx, 'bezeichnung', v)}
+                        vorschlaege={ocrInfo?.bekannteArtikel || []}
+                        ocrBezeichnung={p.ocr_bezeichnung}
+                        onRevert={() => setOcrPosition(idx, 'bezeichnung', p.ocr_bezeichnung)}
+                      />
+                      <input
+                        className="input w-14 sm:w-16 shrink-0"
+                        type="number"
+                        inputMode="decimal"
+                        step="0.01"
+                        placeholder="Menge"
+                        aria-label="Menge"
+                        value={p.menge}
+                        onChange={e => setOcrPosition(idx, 'menge', e.target.value)}
+                      />
+                      <input
+                        className="input w-20 sm:w-24 shrink-0"
+                        type="number"
+                        inputMode="decimal"
+                        step="0.01"
+                        placeholder="EP"
+                        aria-label="Einzelpreis"
+                        value={p.einzelpreis !== '' && p.einzelpreis != null ? p.einzelpreis : p.gesamtpreis}
+                        onChange={e => setOcrPosition(idx, 'einzelpreis', e.target.value)}
+                      />
+                      <KategorieSelect
+                        kategorien={kategorien}
+                        value={p.kategorie_id}
+                        onChange={id => setOcrPosition(idx, 'kategorie_id', id)}
+                        placeholder="Kategorie"
+                        className="flex-1 min-w-0 sm:flex-none sm:w-32"
+                        menuAlign="right"
+                      />
+                    </div>
                   </div>
                 ))}
               </div>
