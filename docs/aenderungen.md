@@ -18,6 +18,14 @@ findet das Skript den Abschnitt nicht.
 Versionen bis v0.6.1 stehen als Releases im archivierten
 [Paket-Repository](https://github.com/Schlotti73/Haushaltsfinanz-Releases/releases).
 
+## v0.12.5 — 2026-12-27
+
+**Python 3.13.** Die Anwendung läuft jetzt auf Python 3.13, das länger mit
+Sicherheitskorrekturen versorgt wird als die bisherige Version. Neue
+Windows-Installationen und das Container-Image verwenden es sofort. Bestehende
+Windows-Installationen laufen nach diesem Update in der Regel noch mit Python 3.11
+weiter und wechseln beim darauffolgenden Update von selbst.
+
 ## v0.12.4 — 2026-12-22
 
 **Artikelpreise auch ohne Neuladen richtig.** War die Seite beim Update auf

@@ -27,6 +27,18 @@ try {
 $script:StandardProgramm = "$env:ProgramFiles\Haushaltsfinanzen"
 $script:StandardDaten    = "$env:ProgramData\Haushaltsfinanzen"
 
+# Python-Version der Installation - die einzige Stelle, an der sie fuer die
+# Windows-Skripte steht. Passend halten zu docs/betrieb.md, docker/Dockerfile
+# und den festen Versionen in backend/requirements.txt.
+$script:pyZiel   = "3.13"
+$script:pyWinget = "Python.Python.3.13"
+
+# Die Version davor. Ein Update startet ueber current\, also mit der update.ps1
+# der BISHERIGEN Fassung - und die sucht bis v0.12.4 fest nach 3.11. Das Paket
+# muss deshalb Wheels fuer beide enthalten, sonst scheitert dort jedes Update.
+# Leer setzen, sobald keine Installation bis v0.12.4 mehr zu erwarten ist.
+$script:pyUebergang = "3.11"
+
 function NormalisierePfad([string]$pfad) {
     # Ein in Anfuehrungszeichen uebergebener Pfad mit abschliessendem
     # Backslash kommt beschaedigt an: in
@@ -56,7 +68,7 @@ function RefreshPath {
                 [System.Environment]::GetEnvironmentVariable("Path","User")
 }
 
-# Minor-Version eines Interpreters ("3.11"), $null wenn er nicht laeuft
+# Minor-Version eines Interpreters ("3.13"), $null wenn er nicht laeuft
 function PyVersion([string]$exe) {
     if (-not $exe) { return $null }
     try { $out = & $exe -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null } catch { return $null }
@@ -68,7 +80,11 @@ function PyVersion([string]$exe) {
 # Installationen, die nicht im PATH stehen), dann python aus dem PATH.
 function FindPython([string]$ziel) {
     if (Cmd "py") {
-        $p = & py "-$ziel" -c "import sys; print(sys.executable)" 2>$null
+        # Fehlt die Version, schreibt py nach stderr. Windows PowerShell 5.1 macht
+        # daraus trotz 2>$null eine Ausnahme, sobald ErrorActionPreference auf
+        # Stop steht - "nicht gefunden" ist hier aber eine normale Antwort.
+        $p = $null
+        try { $p = & py "-$ziel" -c "import sys; print(sys.executable)" 2>$null } catch { }
         if ($LASTEXITCODE -eq 0 -and $p) { return ("$p" | Select-Object -Last 1).Trim() }
     }
     if ((Cmd "python") -and (PyVersion "python") -eq $ziel) {

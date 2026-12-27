@@ -91,9 +91,7 @@ $cfgServer = Join-Path $cfgDir "server.json"
 $dbPfad  = Join-Path $Daten "finanzen.db"
 $dbIstNeu = -not (Test-Path $dbPfad)
 
-# Python der Zielversion. Passend halten zu docs/betrieb.md und requirements.
-$pyZiel    = "3.11"
-$pyWinget  = "Python.Python.3.11"
+# Python der Zielversion ($pyZiel und $pyWinget kommen aus pfade.ps1).
 $pyZielExe = FindPython $pyZiel
 
 $venv   = Join-Path $zielVersion "backend\.venv"

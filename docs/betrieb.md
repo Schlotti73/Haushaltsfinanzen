@@ -4,7 +4,7 @@
 
 | Software | Version | Dev | Prod | Anmerkung |
 |---|---|---|---|---|
-| Python | 3.11 (exakt) | ✓ | ✓ | venv unter `backend/.venv` bzw. im Versionsordner |
+| Python | 3.13 (exakt) | ✓ | ✓ | venv unter `backend/.venv` bzw. im Versionsordner |
 | Node.js | 20+ | ✓ | – | nur für den Frontend-Build; das Paket bringt `frontend/dist` fertig mit |
 | Tesseract-OCR | 5+ | ✓ | ✓ | per winget, Sprachdaten liegen im Paket |
 | WinSW | 2.12 | – | ✓ | Dienst-Wrapper, wird beim Setup von GitHub geladen |
@@ -16,13 +16,21 @@ Auf dem Prod-PC installiert das Setup Python und Tesseract selbst. Internet
 braucht es dort nur dafür – die Python-Pakete liegen als Wheels im Paket.
 
 > **Python-Version:** `install_service.ps1` prüft die Minor-Version (`$pyZiel`,
-> aktuell 3.11) und sucht den Interpreter über den `py`-Launcher — ein beliebiges
+> aktuell 3.13) und sucht den Interpreter über den `py`-Launcher — ein beliebiges
 > `python` im PATH genügt nicht. Eine venv ist an ihre Minor-Version gebunden:
 > passt sie nicht, wird `backend\.venv` gelöscht und neu gebaut, statt sie zu
 > aktualisieren. Wer die Zielversion anhebt, ändert `$pyZiel` **und** die
-> winget-ID `$pyWinget` im Skript, diese Tabelle und das Docker-Basisimage weiter
-> unten — und prüft vorher, ob es für `numpy`, `opencv-python-headless`,
+> winget-ID `$pyWinget` in `scripts/prod/pfade.ps1`, diese Tabelle und die
+> Basisimages in `docker/Dockerfile` — und prüft vorher, ob es für `numpy`, `opencv-python-headless`,
 > `pypdfium2` und `bcrypt` Wheels für die neue Version gibt.
+>
+> **Übergang von 3.11:** Ein Update führt die `update.ps1` der *bisherigen*
+> Fassung aus, und die sucht bis v0.12.4 fest nach Python 3.11. Das Paket
+> enthält deshalb Wheels für 3.11 **und** 3.13 (`$pyUebergang`); der Paketbau
+> braucht beide Versionen auf dem Rechner. Das erste Update läuft so noch mit
+> 3.11 weiter, das darauffolgende installiert Python 3.13 bei Bedarf per winget
+> und stellt um. Python 3.11 danach erst entfernen, wenn kein Rollback auf eine
+> Version mit 3.11 mehr nötig ist – deren venv braucht es.
 >
 > **Aufrufe immer über `python.exe -m <modul>`:** die Konsolen-EXEn einer venv
 > (`pip.exe`, `uvicorn.exe`) haben den venv-Pfad fest eingebacken und schlagen
@@ -181,7 +189,7 @@ Microsoft Store. Die Meldung nennt beide Bezugswege (Store und das
 `.msixbundle` von `microsoft/winget-cli`) sowie den Ausweg, Python und
 Tesseract von Hand zu installieren und `setup.cmd` erneut zu starten.
 
-Das Setup installiert per winget **Python 3.11** und **Tesseract-OCR**, lädt
+Das Setup installiert per winget **Python 3.13** und **Tesseract-OCR**, lädt
 WinSW, kopiert das Paket nach `versionen\<version>\`, baut die Python-Umgebung
 **offline aus `wheels\`** (`pip install --no-index`), legt den Datenordner an,
 erzeugt Datenbank und Admin-Benutzer (interaktive Abfrage), setzt die Junction
@@ -591,7 +599,7 @@ Skript mit einer Fehlermeldung ab, statt still kein Backup zu schreiben.
 Noch nicht als fertiges Image im Repo – der Aufbau im Überblick:
 
 ```dockerfile
-FROM python:3.11-slim
+FROM python:3.13-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
     tesseract-ocr tesseract-ocr-deu libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*

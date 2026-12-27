@@ -172,6 +172,27 @@ if ($confirm -notmatch "^[JjYy]") {
     Write-Host "Abgebrochen." -ForegroundColor Yellow; exit 0
 }
 
+# Bringt das Paket eine neue Python-Version mit ($pyZiel aus pfade.ps1), fehlt
+# sie auf diesem Rechner noch. Vor dem Kopieren: scheitert es, ist nichts
+# angelegt, und der Dienst laeuft ohnehin weiter.
+$pyZielExe = FindPython $pyZiel
+if (-not $pyZielExe) {
+    Step "Installiere Python $pyZiel…"
+    if (Cmd "winget") {
+        winget install --id $pyWinget --silent --accept-source-agreements --accept-package-agreements
+        RefreshPath
+        $pyZielExe = FindPython $pyZiel
+    }
+    if (-not $pyZielExe) {
+        RaeumeQuelle $tmp $quelleBehalten
+        Abort @"
+Python $pyZiel fehlt und liess sich nicht per winget installieren.
+  Abhilfe: Python $pyZiel von https://www.python.org/downloads/ installieren
+           (mit dem "py launcher") und das Update erneut starten.
+"@
+    }
+}
+
 # ── 3. Neue Version aufbauen - Dienst laeuft weiter ──────────────────────────
 Step "Lege versionen\$neueVersion an… (der Dienst bedient weiter $alteVersion)"
 if (Test-Path $zielVersion) {
@@ -184,10 +205,6 @@ if (Test-Path $zielVersion) {
 New-Item -ItemType Directory -Force $zielVersion | Out-Null
 Copy-Item "$tmp\*" $zielVersion -Recurse -Force
 RaeumeQuelle $tmp $quelleBehalten
-
-$pyZiel = "3.11"
-$pyZielExe = FindPython $pyZiel
-if (-not $pyZielExe) { Abort "Python $pyZiel nicht gefunden - install_service.ps1 ausfuehren." }
 
 $venv   = Join-Path $zielVersion "backend\.venv"
 $python = Join-Path $venv "Scripts\python.exe"

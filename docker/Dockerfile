@@ -28,7 +28,7 @@ RUN mkdir -p /backend/static && npm run build
 
 
 # ── Stufe 2: Sprachdaten der Texterkennung ────────────────────────────
-FROM python:3.12-slim AS sprachdaten
+FROM python:3.13-slim AS sprachdaten
 
 # Eigene Stufe, damit die Laufzeit kein Werkzeug zum Herunterladen braucht.
 # Das Skript nennt Fassung und Pruefsummen und bricht bei Abweichung ab; das
@@ -38,7 +38,7 @@ RUN python /tessdata_laden.py /tessdata
 
 
 # ── Stufe 3: Laufzeit ───────────────────────────────────────────────────────
-FROM python:3.12-slim AS laufzeit
+FROM python:3.13-slim AS laufzeit
 
 # tesseract-ocr: nur das Programm. Die Sprachdaten deu/eng kommen aus Stufe 2
 #   und liegen unter backend/tessdata, wo settings.tessdata_dir sie erwartet -

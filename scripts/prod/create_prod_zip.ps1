@@ -23,6 +23,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. "$PSScriptRoot\pfade.ps1"      # $pyZiel, $pyUebergang, FindPython, PyVersion
 $root   = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $python = "$root\backend\.venv\Scripts\python.exe"
 
@@ -53,6 +54,21 @@ backend\static\index.html fehlt - das Paket haette kein Frontend.
 
 if (-not (Test-Path $python)) {
     Abort "Python-venv fehlt: $python`n  Abhilfe: scripts\prod\install_service.ps1 oder 'python -m venv backend\.venv'"
+}
+
+# pip laedt die Wheels fuer den Interpreter, unter dem es laeuft. Eine venv mit
+# anderer Version ergaebe ein Paket, das sich auf keinem Ziel-PC installieren
+# laesst - und das fiele erst dort auf.
+$venvVersion = PyVersion $python
+if ($venvVersion -ne $pyZiel) {
+    Abort "backend\.venv laeuft mit Python $venvVersion, das Paket braucht $pyZiel.`n  Abhilfe: backend\.venv loeschen und mit 'py -$pyZiel -m venv backend\.venv' neu anlegen."
+}
+$pyUebergangExe = $null
+if ($pyUebergang) {
+    $pyUebergangExe = FindPython $pyUebergang
+    if (-not $pyUebergangExe) {
+        Abort "Python $pyUebergang fehlt - es laedt die Wheels fuer Installationen bis v0.12.4 (siehe pfade.ps1)."
+    }
 }
 
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
@@ -272,6 +288,23 @@ New-Item -ItemType Directory -Force $wheels | Out-Null
 if ($LASTEXITCODE -ne 0) {
     Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
     Abort "pip download fehlgeschlagen - ohne die Wheels waere das Paket nicht offline installierbar."
+}
+if ($pyUebergangExe) {
+    # Mit dem echten Interpreter und nicht ueber --python-version: pip wertet
+    # Bedingungen wie "nur unter Python < 3.13" (greenlet) immer fuer den
+    # eigenen Interpreter aus und liesse solche Pakete weg. In einer kurzlebigen
+    # venv, weil pip ausserhalb gesperrt sein kann (require-virtualenv).
+    $tmpVenv = "$staging-py$pyUebergang"
+    & $pyUebergangExe -m venv $tmpVenv
+    if ($LASTEXITCODE -eq 0) {
+        & "$tmpVenv\Scripts\python.exe" -m pip download -r "$root\backend\requirements.txt" -d $wheels --only-binary=:all: -q
+    }
+    $uebergangOk = ($LASTEXITCODE -eq 0)
+    Remove-Item $tmpVenv -Recurse -Force -ErrorAction SilentlyContinue
+    if (-not $uebergangOk) {
+        Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
+        Abort "pip download fuer Python $pyUebergang fehlgeschlagen - bestehende Installationen koennten nicht aktualisieren."
+    }
 }
 $anzahl = (Get-ChildItem $wheels -File).Count
 $wheelMB = [math]::Round((Get-ChildItem $wheels -File | Measure-Object -Sum Length).Sum / 1MB, 1)
