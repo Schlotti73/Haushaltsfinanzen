@@ -1035,7 +1035,7 @@ function Einstellungen() {
       <ul className="list-disc list-inside space-y-1.5">
         <li>
           <span className="font-medium">Allgemein</span> – Über diese Anwendung (Name, laufende
-          Version, Lizenz, Verweis auf den Quelltext), Programm-Update (unten ausführlich) und
+          Version, Lizenz samt Lizenztext und Fremdlizenzen, Verweis auf den Quelltext), Programm-Update (unten ausführlich) und
           Darstellung hell oder dunkel – die gilt nur in <em>diesem</em> Browser. Welche Module im
           Menü stehen, stellt jeder Benutzer im Menü selbst ein (siehe „Menü anpassen“). Liegt ein
           Update bereit, trägt der Reiter einen blauen Punkt.

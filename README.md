@@ -93,8 +93,15 @@ scheitert an AGB und Zwei-Faktor-Anmeldung.
 
 ## Lizenz
 
-[MIT](LICENSE) – Nutzung, Änderung und Weitergabe sind erlaubt, solange der
-Copyright-Hinweis erhalten bleibt. Die Software kommt ohne Gewährleistung.
+[EUPL 1.2](LICENSE) (`EUPL-1.2`, ausschließlich diese Version) – Nutzung, Änderung und
+Weitergabe sind erlaubt. Wer eine geänderte Fassung weitergibt oder als Online-Dienst
+anbietet, stellt sie wieder unter eine offene Lizenz und macht den Quelltext zugänglich.
+Die Software kommt ohne Gewährleistung.
+
+Das gilt ab v0.13.0; die Versionen bis v0.12.5 stehen weiterhin unter der MIT-Lizenz.
+Mitgelieferte Fremdbestandteile behalten ihre eigenen Lizenzen. Ihre Texte stehen in der
+App unter *Einstellungen › Allgemein › Über diese Anwendung*; die Python-Pakete bringen
+sie selbst mit.
 
 ## Unterstützen
 

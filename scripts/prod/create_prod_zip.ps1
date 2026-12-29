@@ -222,6 +222,7 @@ Step "Sammle Paketinhalt…"
 # config\*.json dieses Rechners enthalten absolute Pfade und wuerden auf dem
 # Ziel-PC die dortige Konfiguration zerstoeren. Siehe docs/release-paket.md.
 $include = @(
+    "LICENSE",                   # die EUPL verlangt sie bei jeder Weitergabe
     "backend\app",
     "backend\alembic",
     "backend\alembic.ini",

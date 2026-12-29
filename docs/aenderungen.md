@@ -18,6 +18,21 @@ findet das Skript den Abschnitt nicht.
 Versionen bis v0.6.1 stehen als Releases im archivierten
 [Paket-Repository](https://github.com/Schlotti73/Haushaltsfinanz-Releases/releases).
 
+## v0.13.0 — 2026-12-29
+
+**Neue Lizenz: EUPL 1.2.** Ab dieser Version steht die Anwendung unter der
+Open-Source-Lizenz für die Europäische Union, ausschließlich in Version 1.2.
+Nutzung, Änderung und Weitergabe bleiben erlaubt und kostenlos. Neu ist: Wer
+eine geänderte Fassung weitergibt oder als Online-Dienst anbietet, stellt sie
+wieder unter eine offene Lizenz und macht den Quelltext zugänglich. Für die Nutzung im
+eigenen Haushalt ändert sich nichts. Die Versionen bis v0.12.5 stehen weiterhin
+unter der MIT-Lizenz.
+
+**Lizenztexte in der Anwendung.** *Einstellungen › Allgemein › Über diese
+Anwendung* öffnet jetzt den Lizenztext und die Lizenzen der mitgelieferten
+Fremdbestandteile, auch ohne Internet. Der Lizenztext liegt außerdem dem Windows-Paket
+und dem Container-Image bei.
+
 ## v0.12.5 — 2026-12-27
 
 **Python 3.13.** Die Anwendung läuft jetzt auf Python 3.13, das länger mit

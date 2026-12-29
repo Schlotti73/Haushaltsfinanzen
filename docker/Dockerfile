@@ -22,6 +22,8 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 
 COPY frontend/ ./
+# vite.config.js legt eine Kopie davon neben das Frontend und bricht ohne sie ab.
+COPY LICENSE /LICENSE
 # vite schreibt nach ../backend/static - der Ordner liegt ausserhalb von /bau,
 # deshalb muss er existieren.
 RUN mkdir -p /backend/static && npm run build
@@ -53,8 +55,11 @@ RUN apt-get update \
       tini \
  && rm -rf /var/lib/apt/lists/*
 
+LABEL org.opencontainers.image.licenses="EUPL-1.2"
+
 WORKDIR /app
 
+COPY LICENSE ./LICENSE
 COPY backend/requirements.txt ./backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt
 

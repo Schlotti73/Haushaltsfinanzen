@@ -39,7 +39,31 @@ export default function UeberBereich() {
         </div>
         <div className="flex gap-2">
           <dt className="w-28 text-gray-400 shrink-0">Lizenz</dt>
-          <dd>MIT – Nutzung, Änderung und Weitergabe erlaubt, ohne Gewährleistung.</dd>
+          <dd>
+            EUPL 1.2 – Nutzung, Änderung und Weitergabe erlaubt; weitergegebene Änderungen bleiben
+            unter offener Lizenz. Ohne Gewährleistung.
+            {/* Kopien aus dem Frontend-Bau (vite.config.js), nicht GitHub: sie
+                gehen ohne Internet und passen zur installierten Version. */}
+            <span className="block mt-0.5">
+              <a
+                className="text-blue-600 hover:underline"
+                href="/lizenz.txt"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Lizenztext
+              </a>
+              {' · '}
+              <a
+                className="text-blue-600 hover:underline"
+                href="/fremdlizenzen.txt"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Fremdlizenzen
+              </a>
+            </span>
+          </dd>
         </div>
         {repo && (
           <div className="flex gap-2">
